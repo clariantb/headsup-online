@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { MIN_PLAYERS, type Card, type ClientMessage, type PlayerView, type RoomView } from '../../../shared/protocol.ts';
+import { MAX_PLAYERS, MIN_PLAYERS, type Card, type ClientMessage, type PlayerView, type RoomView } from '../../../shared/protocol.ts';
 import { CardPicker } from './CardPicker.tsx';
+import { AnswerTally } from './AnswerTally.tsx';
 import { CardBack, CardFace } from './CardFace.tsx';
 import { Countdown } from './Countdown.tsx';
 import { CheckIcon, CopyIcon, CrownIcon, FlagIcon } from './Icons.tsx';
@@ -42,7 +43,7 @@ export function LobbyPanel({ room, me, send, showToast }: PanelProps) {
       <div className="sheet__head">
         <h2>Who's playing</h2>
         <span className="mono small muted">
-          {room.players.length}/6
+          {room.players.length}/{MAX_PLAYERS}
         </span>
       </div>
 
@@ -78,13 +79,18 @@ export function LobbyPanel({ room, me, send, showToast }: PanelProps) {
         ))}
       </ul>
 
-      <div className="label">How it works</div>
-      <ol className="rules">
-        <li>Everyone picks a card for the next person. Paste a picture from anywhere, or roll one from the deck.</li>
-        <li>You see every card except the one on your own forehead.</li>
-        <li>Take turns asking yes-or-no questions out loud. The table answers.</li>
-        <li>Say the right answer and the others tap Got it. First to guess scores the most.</li>
-      </ol>
+      {/* Everyone has seen the rules once a round has been played. */}
+      {room.round === 0 && (
+        <>
+          <div className="label">How it works</div>
+          <ol className="rules">
+            <li>Everyone picks a card for the next person. Paste a picture from anywhere, or roll one from the deck.</li>
+            <li>You see every card except the one on your own forehead.</li>
+            <li>Take turns asking yes-or-no questions out loud. The table answers.</li>
+            <li>Say the right answer and the others tap Got it. First to guess scores the most.</li>
+          </ol>
+        </>
+      )}
 
       {me.isHost ? (
         <>
@@ -111,12 +117,16 @@ export function LobbyPanel({ room, me, send, showToast }: PanelProps) {
               </select>
             </label>
           </div>
-          <button className="btn btn--primary btn--block" disabled={connected < MIN_PLAYERS} onClick={() => send({ type: 'start' })}>
-            {connected < MIN_PLAYERS ? 'Waiting for one more player' : 'Deal the cards'}
-          </button>
+          <div className="sheet__foot">
+            <button className="btn btn--primary btn--block" disabled={connected < MIN_PLAYERS} onClick={() => send({ type: 'start' })}>
+              {connected < MIN_PLAYERS ? 'Waiting for one more player' : 'Deal the cards'}
+            </button>
+          </div>
         </>
       ) : (
-        <div className="waiting">Waiting for {nameOf(room, room.hostId)} to deal the cards…</div>
+        <div className="sheet__foot">
+          <div className="waiting">Waiting for {nameOf(room, room.hostId)} to deal the cards…</div>
+        </div>
       )}
     </>
   );
@@ -131,6 +141,10 @@ export function AssignPanel({ room, me, cards, send, showToast, serverOffset }: 
         <span className="mono small muted">Round {room.round}</span>
         <Countdown endsAt={room.assignEndsAt} serverOffset={serverOffset} />
       </div>
+      <p className="status-line" style={{ marginTop: 0, marginBottom: '0.9rem' }}>
+        {waiting.length ? <>Still picking: {waiting.map((p) => p.name).join(', ')}.</> : 'Everyone is ready.'}
+        {room.assignEndsAt ? ' Anyone who runs out of time gets a random card.' : ''}
+      </p>
       {!me.inRound ? (
         <div className="waiting">You joined mid-round, so you're watching this one. You'll get a card next round.</div>
       ) : target ? (
@@ -144,10 +158,6 @@ export function AssignPanel({ room, me, cards, send, showToast, serverOffset }: 
       ) : (
         <div className="waiting">Nothing for you to pick this round.</div>
       )}
-      <p className="status-line">
-        {waiting.length ? <>Still picking: {waiting.map((p) => p.name).join(', ')}.</> : 'Everyone is ready.'}
-        {room.assignEndsAt ? ' Anyone who runs out of time gets a random card.' : ''}
-      </p>
     </>
   );
 }
@@ -171,7 +181,13 @@ export function PlayPanel({ room, me, send, serverOffset }: PanelProps) {
       <div className={`who ${myTurn ? 'who--me' : ''}`}>
         <div className="who__kicker">{myTurn ? 'Your turn' : turn ? 'Now asking' : 'Free play'}</div>
         <div className="who__title">{myTurn ? 'Ask a yes-or-no question' : turn ? turn.name : 'Anyone can ask'}</div>
+        {turn && <AnswerTally room={room} serverOffset={serverOffset} size="lg" />}
         <div className="who__actions">
+          {myTurn && Object.keys(room.answers).length > 0 && (
+            <button className="btn btn--sm" onClick={() => send({ type: 'new-question' })}>
+              New question
+            </button>
+          )}
           {myTurn && (
             <button className="btn btn--ink" onClick={() => send({ type: 'end-turn' })}>
               I'm done, next player
@@ -304,18 +320,20 @@ export function ResultsPanel({ room, me, cards, send }: PanelProps) {
       </ol>
       <p className="status-line">The first to guess scores the most. Pickers get a point when their card is guessed.</p>
 
-      {me.isHost ? (
-        <div className="result-actions">
-          <button className="btn btn--primary" onClick={() => send({ type: 'start' })}>
-            Deal another round
-          </button>
-          <button className="btn" onClick={() => send({ type: 'back-to-lobby' })}>
-            Back to lobby
-          </button>
-        </div>
-      ) : (
-        <div className="waiting">Waiting for {nameOf(room, room.hostId)} to deal the next round…</div>
-      )}
+      <div className="sheet__foot">
+        {me.isHost ? (
+          <div className="result-actions">
+            <button className="btn btn--primary" onClick={() => send({ type: 'start' })}>
+              Deal another round
+            </button>
+            <button className="btn" onClick={() => send({ type: 'back-to-lobby' })}>
+              Back to lobby
+            </button>
+          </div>
+        ) : (
+          <div className="waiting">Waiting for {nameOf(room, room.hostId)} to deal the next round…</div>
+        )}
+      </div>
     </>
   );
 }

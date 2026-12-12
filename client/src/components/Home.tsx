@@ -77,8 +77,9 @@ export function Home({
     setError(null);
     try {
       const res = await fetch('/api/rooms', { method: 'POST' });
-      const { code } = await res.json();
-      onEnter(code);
+      const body = await res.json();
+      if (!res.ok) return setError(body.error ?? "Couldn't make a room. Try again in a moment.");
+      onEnter(body.code);
     } catch {
       setError("Couldn't reach the game server. Try again in a moment.");
     } finally {
@@ -92,8 +93,10 @@ export function Home({
     setBusy(true);
     setError(null);
     try {
-      const { exists } = await (await fetch(`/api/rooms/${c}`)).json();
-      if (exists) onEnter(c);
+      const res = await fetch(`/api/rooms/${c}`);
+      const { exists, error } = await res.json();
+      if (!res.ok) setError(error ?? "Couldn't check that room. Try again in a moment.");
+      else if (exists) onEnter(c);
       else setError(`No room called ${c}. It may have expired.`);
     } catch {
       setError("Couldn't reach the game server. Try again in a moment.");

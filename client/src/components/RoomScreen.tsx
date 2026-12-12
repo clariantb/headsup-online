@@ -8,6 +8,8 @@ import { DevicePicker } from './DevicePicker.tsx';
 import { Brand } from './Home.tsx';
 import { CamIcon, CamOffIcon, CheckIcon, ExitIcon, GearIcon, MicIcon, MicOffIcon, SpeakerIcon } from './Icons.tsx';
 import { AssignPanel, LobbyPanel, PlayPanel, ResultsPanel } from './Panels.tsx';
+import { useFitGrid } from '../useFitGrid.ts';
+import { AnswerTally } from './AnswerTally.tsx';
 import { REACTIONS, type Phase, type PlayerView, type Reaction, type RoomView } from '../../../shared/protocol.ts';
 
 const REACTION_KEYS: Record<string, Reaction> = { y: 'yes', n: 'no', s: 'maybe', c: 'close', h: 'laugh' };
@@ -19,6 +21,14 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
   const me = room?.players.find((p) => p.id === playerId);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [muted, setMuted] = useState(sfx.isMuted());
+  const gridRef = useRef<HTMLElement>(null);
+  // 0 until the grid is actually on screen, so the fit runs again once it mounts.
+  useFitGrid(gridRef, room && me ? room.players.length : 0);
+
+  // On phones the panel is a bottom drawer. It opens by itself when there's something to do in it
+  // (lobby, picking, reveal) and tucks away during play so the videos get the room.
+  const [drawer, setDrawer] = useState<{ phase: Phase | undefined; open: boolean } | null>(null);
+  const drawerOpen = drawer && drawer.phase === room?.phase ? drawer.open : room?.phase !== 'play';
 
   useGameEffects(room, playerId);
 
@@ -85,7 +95,7 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
   };
 
   return (
-    <div className="screen">
+    <div className="screen screen--room">
       <header className="bar">
         <Brand onClick={onLeave} />
         <div className="ticket" title="Room code">
@@ -160,7 +170,7 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
 
       <main className="room__main">
         <div className="room__stage">
-          <section className={`grid grid--${Math.min(room.players.length, 6)}`}>
+          <section className="grid" ref={gridRef}>
             {room.players.map((p) => (
               <Tile
                 key={p.id}
@@ -171,6 +181,7 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
                 isTurn={room.phase === 'play' && room.turnPlayerId === p.id}
                 speaking={media.speaking.has(p.id)}
                 reactions={game.reactions.filter((r) => r.playerId === p.id)}
+                tally={room.phase === 'play' && room.turnPlayerId === p.id ? <AnswerTally room={room} serverOffset={game.serverOffset} /> : null}
               >
                 {tileActions(room, me, p, send)}
               </Tile>
@@ -188,13 +199,23 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
           )}
         </div>
 
-        <aside className="room__side">
-          <div className="sheet">
-            <Steps phase={room.phase} />
-            {room.phase === 'lobby' && <LobbyPanel {...panelProps} />}
-            {room.phase === 'assign' && <AssignPanel {...panelProps} />}
-            {room.phase === 'play' && <PlayPanel {...panelProps} />}
-            {room.phase === 'results' && <ResultsPanel {...panelProps} />}
+        <aside className={`room__side ${drawerOpen ? 'is-open' : ''}`}>
+          <div className="room__drawer">
+            <button
+              className="drawer-handle"
+              onClick={() => setDrawer({ phase: room.phase, open: !drawerOpen })}
+              aria-expanded={drawerOpen}
+            >
+              <span className="drawer-handle__grip" />
+              {drawerOpen ? 'Show the videos' : room.phase === 'play' ? 'Your card, turns and notes' : 'Show the panel'}
+            </button>
+            <div className="sheet">
+              <Steps phase={room.phase} />
+              {room.phase === 'lobby' && <LobbyPanel {...panelProps} />}
+              {room.phase === 'assign' && <AssignPanel {...panelProps} />}
+              {room.phase === 'play' && <PlayPanel {...panelProps} />}
+              {room.phase === 'results' && <ResultsPanel {...panelProps} />}
+            </div>
           </div>
         </aside>
       </main>

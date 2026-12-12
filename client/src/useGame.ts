@@ -23,6 +23,7 @@ export interface GameState {
 }
 
 const tokenKey = (code: string) => `headsup:token:${code}`;
+const REPLACED_CODE = 4000; // server closes an older socket when the same player reconnects elsewhere
 
 export function useGame(code: string, name: string) {
   const [state, setState] = useState<GameState>({
@@ -52,7 +53,8 @@ export function useGame(code: string, name: string) {
         retry = 0;
         let token: string | undefined;
         try {
-          token = sessionStorage.getItem(tokenKey(code)) ?? undefined;
+          // localStorage, not sessionStorage: closing the tab and coming back should keep your seat.
+          token = localStorage.getItem(tokenKey(code)) ?? undefined;
         } catch {}
         ws.send(JSON.stringify({ type: 'join', code, name, token } satisfies ClientMessage));
       };
@@ -62,7 +64,7 @@ export function useGame(code: string, name: string) {
         switch (msg.type) {
           case 'welcome':
             try {
-              sessionStorage.setItem(tokenKey(code), msg.token);
+              localStorage.setItem(tokenKey(code), msg.token);
             } catch {}
             setState((s) => ({
               ...s,
@@ -95,8 +97,14 @@ export function useGame(code: string, name: string) {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if (closed) return;
+        if (ev.code === REPLACED_CODE) {
+          // The same player joined from another tab. Reconnecting here would just kick that tab off.
+          closed = true;
+          setState((s) => ({ ...s, status: 'closed', fatalError: 'You opened this room in another tab, so this one was closed.' }));
+          return;
+        }
         setState((s) => ({ ...s, status: 'reconnecting' }));
         retryTimer = window.setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
       };

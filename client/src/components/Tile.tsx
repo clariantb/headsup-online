@@ -18,13 +18,14 @@ interface Props {
   speaking: boolean;
   reactions?: ReactionBubble[];
   showTag?: boolean;
+  tally?: ReactNode; // the table's answers, on the asker's tile
   children?: ReactNode; // per-tile actions
 }
 
 const SMOOTHING = 0.35; // 0..1 per frame; higher follows faster
 const FACE_LOST_MS = 2000;
 
-export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactions = [], showTag = true, children }: Props) {
+export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactions = [], showTag = true, tally, children }: Props) {
   const tileRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -150,6 +151,7 @@ export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactio
         </div>
       )}
       {isTurn && <div className="tile__turn">Asking</div>}
+      {tally && <div className="tile__tally">{tally}</div>}
       {player.solved === 'guessed' && <div className="stamp stamp--ok">Got it · #{player.solvedRank}</div>}
       {player.solved === 'gave-up' && <div className="stamp stamp--muted">Gave up</div>}
       {!player.connected && <div className="tile__away">Reconnecting…</div>}

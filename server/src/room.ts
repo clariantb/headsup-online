@@ -6,6 +6,9 @@ import {
   MAX_LABEL_LENGTH,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  ANSWERS,
+  QUESTION_GAP_MS,
+  type Answer,
   type Card,
   type ClientMessage,
   REACTIONS,
@@ -21,6 +24,8 @@ import { randomDeckCard } from '../../shared/decks.ts';
 const COLORS = ['#f5b700', '#ff7a59', '#5b8def', '#3cc48a', '#b38cf5', '#f27aa6', '#ffa62b', '#2ec4c4'];
 const HOST_HANDOFF_MS = 20_000;
 const LOBBY_DROP_MS = 60_000;
+// Longer grace mid-round, so a flaky connection doesn't cost someone their card.
+const ROUND_DROP_MS = 120_000;
 const REACTION_COOLDOWN_MS = 400;
 
 interface Player {
@@ -51,6 +56,8 @@ export class Room {
   private turnEndsAt: number | null = null;
   private assignEndsAt: number | null = null;
   private skipVotes = new Set<string>();
+  private answers = new Map<string, Answer>(); // the table's answers to the current question
+  private lastAnswerAt = 0;
   private solvedCount = 0;
   private round = 0;
   private phaseTimer: NodeJS.Timeout | null = null;
@@ -77,6 +84,8 @@ export class Room {
         clearTimeout(this.hostTimer);
         this.hostTimer = null;
       }
+      // If nobody could take a turn while this player was away, hand the turns out again.
+      if (this.phase === 'play' && this.turnPlayerId() === null) this.advanceTurn();
       return existing;
     }
     if (this.players.size >= MAX_PLAYERS) return `Room is full (max ${MAX_PLAYERS} players).`;
@@ -109,9 +118,11 @@ export class Room {
     if (player.id === this.hostId) {
       this.hostTimer = setTimeout(() => this.handOffHost(), HOST_HANDOFF_MS);
     }
-    if (this.phase === 'lobby' || !player.inRound) {
-      player.dropTimer = setTimeout(() => this.remove(player.id), LOBBY_DROP_MS);
-    }
+    // Everyone who disconnects is dropped if they don't come back, including players in a round:
+    // otherwise someone who closed their tab stays unsolved forever and the round never ends.
+    if (player.dropTimer) clearTimeout(player.dropTimer);
+    const grace = this.phase === 'lobby' || !player.inRound ? LOBBY_DROP_MS : ROUND_DROP_MS;
+    player.dropTimer = setTimeout(() => this.remove(player.id), grace);
     if (this.phase === 'play' && this.turnPlayerId() === player.id) this.advanceTurn();
 
     if (this.connectedCount === 0) this.onEmpty(this);
@@ -151,11 +162,24 @@ export class Room {
       }
       case 'react': {
         const now = Date.now();
-        if (!(msg.reaction in REACTIONS) || now - player.lastReactionAt < REACTION_COOLDOWN_MS) return;
+        if (!Object.hasOwn(REACTIONS, msg.reaction) || now - player.lastReactionAt < REACTION_COOLDOWN_MS) return;
         player.lastReactionAt = now;
         const data = JSON.stringify({ type: 'reaction', playerId: player.id, reaction: msg.reaction } satisfies ServerMessage);
         for (const p of this.players.values()) if (p.socket?.readyState === 1) p.socket.send(data);
-        return; // nothing in the room state changed
+
+        // Answers to the asker also go into the tally; anything else changes nothing in the room state.
+        const turnId = this.turnPlayerId();
+        const answer = ANSWERS.find((a) => a === msg.reaction);
+        if (!answer || !turnId || turnId === player.id) return;
+        if (now - this.lastAnswerAt > QUESTION_GAP_MS) this.answers.clear();
+        this.lastAnswerAt = now;
+        this.answers.set(player.id, answer); // your latest answer replaces your earlier one
+        break;
+      }
+      case 'new-question': {
+        if (this.phase !== 'play' || this.turnPlayerId() !== player.id || this.answers.size === 0) return;
+        this.answers.clear();
+        break;
       }
       case 'end-turn': {
         if (this.phase === 'play' && this.turnPlayerId() === player.id) this.advanceTurn();
@@ -252,6 +276,7 @@ export class Room {
     if (this.phase !== 'play') return;
     this.clearPhaseTimer();
     this.skipVotes.clear();
+    this.answers.clear();
     const n = this.order.length;
     for (let step = 1; step <= n; step++) {
       const idx = (this.turnIndex + step) % n;
@@ -299,6 +324,7 @@ export class Room {
     this.phase = 'results';
     this.turnEndsAt = null;
     this.skipVotes.clear();
+    this.answers.clear();
     this.broadcastCards();
   }
 
@@ -347,6 +373,7 @@ export class Room {
     this.cards.delete(id);
     for (const q of this.players.values()) q.gotItVotes.delete(id);
     this.skipVotes.delete(id);
+    this.answers.delete(id);
     // Keep turnIndex pointing at the same player after the array shifted.
     if (turnId && !wasTurn) this.turnIndex = this.order.indexOf(turnId);
     else if (wasTurn) {
@@ -363,6 +390,9 @@ export class Room {
     }
     if ((this.phase === 'assign' || this.phase === 'play') && this.roundPlayers().length < MIN_PLAYERS) this.endRound();
     if (this.phase === 'assign' && this.roundPlayers().every((q) => this.cards.has(q.id))) this.startPlay();
+    // The leaver may have been the last one still guessing, or the only one left to ask:
+    // end the round, or give the turn to someone again.
+    if (this.phase === 'play' && this.turnPlayerId() === null) this.advanceTurn();
     if (this.players.size === 0) return this.onEmpty(this);
     this.broadcast();
     this.broadcastCards();
@@ -415,6 +445,8 @@ export class Room {
       turnEndsAt: this.turnEndsAt,
       assignEndsAt: this.assignEndsAt,
       skipVotes: [...this.skipVotes],
+      answers: Object.fromEntries(this.answers),
+      answersAt: this.answers.size ? this.lastAnswerAt : null,
       round: this.round,
     };
   }

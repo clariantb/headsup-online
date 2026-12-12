@@ -709,49 +709,151 @@ textarea {
   transition: width 0.08s linear;
 }
 
-/* ---------- room layout ---------- */
+/* ---------- room layout ----------
+   The room always fits the window: nothing on the page scrolls except the panel itself.
+   The video grid takes whatever space is left and sizes its tiles to fit (see useFitGrid). */
+.screen--room {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
 .room__main {
   flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 370px;
   gap: 1.25rem;
   padding: 0 1.25rem 1.25rem;
-  align-items: start;
 }
 .room__stage {
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 0.9rem;
   min-width: 0;
+  min-height: 0;
+}
+.room__side,
+.room__drawer {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.room__drawer {
+  flex: 1;
 }
 .room__side .sheet {
-  max-height: calc(100vh - 92px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  position: sticky;
-  top: 0.75rem;
+  overscroll-behavior: contain;
 }
-@media (max-width: 960px) {
-  .room__main {
-    grid-template-columns: 1fr;
-  }
-  .room__side .sheet {
-    max-height: none;
-    position: static;
-  }
+/* A phase's main button stays in view at the bottom of the panel while the rest scrolls. */
+.sheet__foot {
+  position: sticky;
+  bottom: -1.25rem; /* the sheet's padding */
+  z-index: 3;
+  margin: 1rem -1.25rem -1.25rem;
+  padding: 0.85rem 1.25rem 1.25rem;
+  background: var(--surface);
+  border-top: 1.5px dashed var(--fg-3);
+}
+.sheet__foot .result-actions {
+  margin-top: 0;
+}
+/* only shown on narrow screens, where the panel is a drawer */
+.drawer-handle {
+  display: none;
 }
 
 .grid {
+  --tile-aspect: 1.3333; /* width / height */
+  flex: 1;
+  min-height: 0;
   display: grid;
   gap: 1rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols, 2), var(--tile-w, minmax(0, 1fr)));
+  justify-content: center;
+  align-content: center;
 }
-.grid--1 {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 760px;
+.grid > .tile {
+  width: var(--tile-w, auto);
 }
-.grid--5,
-.grid--6 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+/* Narrow screens: the panel becomes a drawer along the bottom. Closed, it still shows the top of
+   the panel (whose turn it is, your hint). Open, it slides up over the videos, which keep their
+   size underneath instead of shrinking to thumbnails. */
+@media (max-width: 960px) {
+  .room__main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-bottom: 0;
+  }
+  .room__stage {
+    flex: 1;
+  }
+  .room__side {
+    flex: none;
+    height: 36dvh;
+    margin: 0 -1.25rem;
+    position: relative;
+  }
+  .room__drawer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 100%;
+    z-index: 30;
+    transition: height 0.25s ease;
+  }
+  .room__side.is-open .room__drawer {
+    height: 78dvh;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .room__side .sheet {
+    border-radius: 0;
+    border-width: 0;
+    border-top: var(--line);
+    box-shadow: none;
+  }
+  .drawer-handle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    width: 100%;
+    padding: 0.45rem 1rem 0.5rem;
+    margin-bottom: -2px; /* sit on the sheet's top line */
+    position: relative;
+    z-index: 1;
+    background: var(--surface);
+    border: 0;
+    border-top: var(--line);
+    border-radius: var(--r) var(--r) 0 0;
+    color: var(--fg-2);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .drawer-handle + .sheet {
+    border-top: 0;
+    padding-top: 0.6rem;
+  }
+  .drawer-handle__grip {
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--fg-3);
+  }
+}
+@media (max-width: 960px) and (prefers-reduced-motion: reduce) {
+  .room__drawer {
+    transition: none;
+  }
 }
 
 /* ---------- video tile ---------- */
@@ -784,28 +886,34 @@ textarea {
 .tile__video.mirrored {
   transform: scaleX(-1);
 }
+.tile {
+  container-type: size; /* its size comes from the grid, so cqw/cqh are safe to use inside */
+}
+/* Camera off: a whole face under where the card sits (the card's default spot is 30% down). */
 .tile__avatar {
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
   overflow: hidden;
   background: repeating-linear-gradient(-45deg, #2a2620 0 14px, #312c25 14px 28px);
 }
 .tile__avatar span {
-  width: 44%;
+  --size: min(30cqh, 36cqw);
+  margin-top: 44cqh; /* just below the card, clear of the name tape */
+  height: var(--size);
   aspect-ratio: 1;
-  margin-bottom: -10%;
   border-radius: 50%;
   border: 2.5px solid var(--print-ink);
+  box-shadow: var(--shadow-sm);
   background: var(--player-color);
   display: grid;
   place-items: center;
-  padding-bottom: 12%;
   font-family: var(--font-display);
-  font-size: clamp(1.8rem, 5vw, 3.4rem);
+  font-size: calc(var(--size) * 0.5);
   font-weight: 800;
+  line-height: 1;
   color: var(--print-ink);
 }
 
@@ -1018,6 +1126,7 @@ textarea {
 
 .card {
   width: 100%;
+  container-type: inline-size; /* label sizes are in cqw, see CardFace */
   border: 0.14em solid var(--print-ink);
   border-radius: 0.55em;
   box-shadow: 0.22em 0.22em 0 var(--print-ink);
@@ -1044,11 +1153,12 @@ textarea {
 .card--text span {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.65em;
+  font-size: 1.65em; /* replaced inline with a size that fits the label */
   line-height: 0.98;
   letter-spacing: -0.03em;
   text-align: center;
-  word-break: break-word;
+  /* Words only break between letters as a last resort, when even the smallest size won't fit. */
+  overflow-wrap: break-word;
 }
 .card--image {
   padding: 0.32em 0.32em 0;
@@ -1112,6 +1222,84 @@ textarea {
   padding: 0 0.6em;
   line-height: 1.15;
   color: rgba(255, 253, 248, 0.8);
+}
+
+/* ---------- answer tally: how the table answered the asker ---------- */
+/* Along the bottom of the asker's tile, above the name tape: clear of the card on their forehead. */
+.tile__tally {
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 2.75rem;
+  z-index: 5;
+}
+.tile__tally .tally {
+  flex-wrap: nowrap;
+}
+.tally {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem;
+  transition: opacity 0.4s, filter 0.4s;
+}
+/* Gone quiet: greyed out (not transparent, so whatever is behind doesn't show through). */
+.tally--stale {
+  filter: grayscale(1) brightness(0.8);
+}
+.tally__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.2rem 0.1rem 0.5rem;
+  border: 2px solid var(--print-ink);
+  border-radius: 5px;
+  box-shadow: var(--shadow-sm);
+  color: var(--print-ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: tally-in 0.2s ease;
+}
+.tally__chip b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  background: var(--print);
+  border: 1.5px solid var(--print-ink);
+  border-radius: 999px;
+  min-width: 1.6em;
+  padding: 0 0.35em;
+  text-align: center;
+}
+.tally__chip--yes {
+  background: var(--green);
+}
+.tally__chip--no {
+  background: var(--red);
+}
+.tally__chip--maybe {
+  background: var(--yellow);
+}
+.tally__chip--close {
+  background: var(--orange);
+}
+.who--me .tally__chip--maybe {
+  background: var(--print); /* yellow on the yellow "your turn" box would vanish */
+}
+.tally--lg {
+  justify-content: flex-start;
+  margin-top: 0.6rem;
+}
+.tally--lg .tally__chip {
+  font-size: 0.95rem;
+  padding: 0.2rem 0.25rem 0.2rem 0.6rem;
+}
+@keyframes tally-in {
+  from {
+    transform: scale(0.8) rotate(-4deg);
+  }
 }
 
 /* ---------- reaction bar ---------- */
@@ -1616,17 +1804,15 @@ textarea {
     width: calc(100% - 1.7rem);
   }
   .room__main {
-    padding: 0 0.85rem 0.85rem;
-    gap: 0.9rem;
-  }
-  .grid,
-  .grid--5,
-  .grid--6 {
+    padding: 0 0.85rem;
     gap: 0.6rem;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .grid--1 {
-    grid-template-columns: minmax(0, 1fr);
+  .room__side {
+    margin: 0 -0.85rem;
+  }
+  .grid {
+    --tile-aspect: 0.75;
+    gap: 0.6rem;
   }
   .tile {
     aspect-ratio: 3 / 4;
@@ -1655,6 +1841,16 @@ textarea {
     right: 0.4rem;
     bottom: 2.4rem;
   }
+  .tile__tally {
+    left: 0.3rem;
+    right: 0.3rem;
+    bottom: 2.2rem;
+  }
+  .tile__tally .tally__chip {
+    font-size: 0.66rem;
+    gap: 0.2rem;
+    padding-left: 0.35rem;
+  }
   .stamp-pop {
     font-size: 0.85rem;
   }
@@ -1662,9 +1858,6 @@ textarea {
     display: none;
   }
   .reactbar {
-    position: sticky;
-    bottom: 0.6rem;
-    z-index: 20;
     gap: 0.35rem;
   }
   .reactbar__btn {
