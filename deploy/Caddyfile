@@ -4,11 +4,11 @@
 	# LiveKit signalling (WebSocket) and its HTTP API
 	@livekit path /rtc /rtc/* /twirp/*
 	handle @livekit {
-		reverse_proxy livekit:7880
+		reverse_proxy 127.0.0.1:7880
 	}
 
 	# Everything else: the game (static client, /api, /ws)
 	handle {
-		reverse_proxy app:3001
+		reverse_proxy 127.0.0.1:3001
 	}
 }

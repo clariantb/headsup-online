@@ -1,6 +1,12 @@
 # Production stack: game server + LiveKit + Caddy (automatic HTTPS), all on one domain.
 #   cp .env.production.example .env   # then fill it in
 #   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Caddy runs on the host's network so it sees each visitor's real address. Through Docker's
+# port publishing it may not: on hosts without Docker NAT, docker-proxy carries the traffic
+# and every visitor shows up as the bridge gateway, which breaks per-visitor rate limits.
+# Caddy passes the real address on in X-Forwarded-For. The app and LiveKit's signalling port
+# listen on localhost only, so nothing reaches them except through Caddy.
 services:
   app:
     build: .
@@ -9,6 +15,8 @@ services:
       LIVEKIT_URL: wss://${DOMAIN}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+    ports:
+      - "127.0.0.1:3001:3001"
 
   livekit:
     image: livekit/livekit-server:v1.13.10
@@ -19,6 +27,7 @@ services:
     volumes:
       - ./deploy/livekit.yaml:/etc/livekit.yaml:ro
     ports:
+      - "127.0.0.1:7880:7880" # signalling, reached through Caddy
       # Media goes straight to LiveKit, not through Caddy. Open these on the firewall.
       - "7881:7881/tcp"
       - "7882:7882/udp"
@@ -27,12 +36,9 @@ services:
     image: caddy:2.11.7-alpine
     restart: unless-stopped
     depends_on: [app, livekit]
+    network_mode: host # listens on 80 and 443 (TCP and UDP) directly
     environment:
       DOMAIN: ${DOMAIN}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -6,6 +6,7 @@ import express from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AccessToken } from 'livekit-server-sdk';
 import { Room, type Player } from './room.ts';
+import { allow, blocked, clientIp, createLimiter, joinLimiter, missLimiter } from './limits.ts';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -49,7 +50,10 @@ async function livekitToken(room: Room, player: Player) {
 const app = express();
 app.use(express.json());
 
-app.post('/api/rooms', (_req, res) => {
+const TOO_MANY = 'Too many tries from your network. Wait a few minutes and try again.';
+
+app.post('/api/rooms', (req, res) => {
+  if (!allow(createLimiter, clientIp(req))) return void res.status(429).json({ error: TOO_MANY });
   const code = newCode();
   const room = new Room(code, onRoomEmpty);
   rooms.set(code, room);
@@ -58,7 +62,14 @@ app.post('/api/rooms', (_req, res) => {
 });
 
 app.get('/api/rooms/:code', (req, res) => {
-  res.json({ exists: rooms.has(req.params.code.toUpperCase()) });
+  const ip = clientIp(req);
+  if (blocked(missLimiter, ip)) return void res.status(429).json({ error: TOO_MANY });
+  const room = rooms.get(req.params.code.toUpperCase());
+  if (!room) allow(missLimiter, ip);
+  // A returning player sends their reconnect token in a header (not the URL, so it stays out of
+  // logs) to learn whether their seat is still held and they can skip straight back in.
+  const token = req.get('x-seat');
+  res.json({ exists: !!room, seat: !!(room && token && room.hasSeat(token)) });
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, rooms: rooms.size, video: livekitEnabled }));
@@ -73,7 +84,8 @@ if (existsSync(clientDist)) {
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 * 1024 });
 
-wss.on('connection', (socket: WebSocket) => {
+wss.on('connection', (socket: WebSocket, req) => {
+  const ip = clientIp(req);
   let room: Room | null = null;
   let player: Player | null = null;
 
@@ -90,9 +102,16 @@ wss.on('connection', (socket: WebSocket) => {
 
     if (msg.type === 'join') {
       if (player) return;
+      if (!allow(joinLimiter, ip) || blocked(missLimiter, ip)) {
+        send({ type: 'error', message: TOO_MANY, fatal: true });
+        return socket.close(4002, 'Rate limited');
+      }
       const code = String(msg.code ?? '').toUpperCase();
       const target = rooms.get(code);
-      if (!target) return send({ type: 'error', message: 'That room does not exist (or it expired).', fatal: true });
+      if (!target) {
+        allow(missLimiter, ip);
+        return send({ type: 'error', message: 'That room does not exist (or it expired).', fatal: true });
+      }
       const result = target.join(socket, msg.name, msg.token);
       if (typeof result === 'string') return send({ type: 'error', message: result, fatal: true });
       room = target;

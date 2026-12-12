@@ -144,17 +144,19 @@ export function CardPicker({ target, current, onSubmit, onError }: Props) {
         )}
       </div>
 
-      <button className="btn btn--primary btn--block" disabled={!trimmed || busy || !dirty} onClick={() => onSubmit(label, image, hint)}>
-        {current && !dirty ? (
-          <>
-            <CheckIcon size={18} /> Locked in
-          </>
-        ) : current ? (
-          'Update the card'
-        ) : (
-          'Lock it in'
-        )}
-      </button>
+      <div className="sheet__foot">
+        <button className="btn btn--primary btn--block" disabled={!trimmed || busy || !dirty} onClick={() => onSubmit(label, image, hint)}>
+          {current && !dirty ? (
+            <>
+              <CheckIcon size={18} /> Locked in
+            </>
+          ) : current ? (
+            'Update the card'
+          ) : (
+            'Lock it in'
+          )}
+        </button>
+      </div>
     </div>
   );
 }

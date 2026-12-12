@@ -17,6 +17,11 @@ export const REACTIONS = {
   laugh: { emoji: '😂', text: 'Haha' },
 } as const;
 export type Reaction = keyof typeof REACTIONS;
+// Reactions that answer the asker's question and count towards the tally ("Haha" doesn't).
+export const ANSWERS = ['yes', 'no', 'maybe', 'close'] as const satisfies readonly Reaction[];
+export type Answer = (typeof ANSWERS)[number];
+// After this long with no new answer, the next answer starts a new question.
+export const QUESTION_GAP_MS = 12_000;
 
 export interface Settings {
   assignSeconds: number; // 0 = no timer
@@ -50,6 +55,10 @@ export interface RoomView {
   turnEndsAt: number | null; // epoch ms
   assignEndsAt: number | null;
   skipVotes: string[];
+  // Each player's latest answer to the asker's current question, by player id.
+  // Cleared when the turn passes, when the asker starts a new question, or when answers go quiet.
+  answers: Record<string, Answer>;
+  answersAt: number | null; // epoch ms of the latest answer
   round: number;
 }
 
@@ -67,6 +76,7 @@ export type ClientMessage =
   | { type: 'submit-card'; label: string; image: string | null; hint?: string }
   | { type: 'react'; reaction: Reaction }
   | { type: 'end-turn' }
+  | { type: 'new-question' }
   | { type: 'skip-vote' }
   | { type: 'got-it'; playerId: string }
   | { type: 'give-up' }
