@@ -6,7 +6,7 @@ import express from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AccessToken } from 'livekit-server-sdk';
 import { Room, type Player } from './room.ts';
-import { clientIp, createLimiter, joinLimiter, missLimiter } from './limits.ts';
+import { allow, blocked, clientIp, createLimiter, joinLimiter, missLimiter } from './limits.ts';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -53,7 +53,7 @@ app.use(express.json());
 const TOO_MANY = 'Too many tries from your network. Wait a few minutes and try again.';
 
 app.post('/api/rooms', (req, res) => {
-  if (!createLimiter.hit(clientIp(req))) return void res.status(429).json({ error: TOO_MANY });
+  if (!allow(createLimiter, clientIp(req))) return void res.status(429).json({ error: TOO_MANY });
   const code = newCode();
   const room = new Room(code, onRoomEmpty);
   rooms.set(code, room);
@@ -63,9 +63,9 @@ app.post('/api/rooms', (req, res) => {
 
 app.get('/api/rooms/:code', (req, res) => {
   const ip = clientIp(req);
-  if (missLimiter.over(ip)) return void res.status(429).json({ error: TOO_MANY });
+  if (blocked(missLimiter, ip)) return void res.status(429).json({ error: TOO_MANY });
   const exists = rooms.has(req.params.code.toUpperCase());
-  if (!exists) missLimiter.hit(ip);
+  if (!exists) allow(missLimiter, ip);
   res.json({ exists });
 });
 
@@ -99,14 +99,14 @@ wss.on('connection', (socket: WebSocket, req) => {
 
     if (msg.type === 'join') {
       if (player) return;
-      if (!joinLimiter.hit(ip) || missLimiter.over(ip)) {
+      if (!allow(joinLimiter, ip) || blocked(missLimiter, ip)) {
         send({ type: 'error', message: TOO_MANY, fatal: true });
         return socket.close(4002, 'Rate limited');
       }
       const code = String(msg.code ?? '').toUpperCase();
       const target = rooms.get(code);
       if (!target) {
-        missLimiter.hit(ip);
+        allow(missLimiter, ip);
         return send({ type: 'error', message: 'That room does not exist (or it expired).', fatal: true });
       }
       const result = target.join(socket, msg.name, msg.token);
