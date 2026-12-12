@@ -10,6 +10,7 @@ import { ArrowIcon, BackIcon, CamIcon, CamOffIcon, MicIcon, MicOffIcon } from '.
 
 const PREVIEW_ID = '__preview';
 const PREFS_KEY = 'headsup:devices';
+const AV_KEY = 'headsup:av';
 
 function loadDevices(): Pick<MediaPrefs, 'videoDeviceId' | 'audioDeviceId'> {
   try {
@@ -17,6 +18,21 @@ function loadDevices(): Pick<MediaPrefs, 'videoDeviceId' | 'audioDeviceId'> {
   } catch {
     return {};
   }
+}
+
+/** The camera/mic choices from the last camera check, for players who skip it when rejoining. */
+export function lastPrefs(): MediaPrefs {
+  let av: Partial<MediaPrefs> = {};
+  try {
+    av = JSON.parse(localStorage.getItem(AV_KEY) ?? '{}');
+  } catch {}
+  return { camOn: av.camOn ?? true, micOn: av.micOn ?? true, ...loadDevices() };
+}
+
+function savePrefs(prefs: MediaPrefs) {
+  try {
+    localStorage.setItem(AV_KEY, JSON.stringify({ camOn: prefs.camOn, micOn: prefs.micOn }));
+  } catch {}
 }
 
 /** Camera check before entering a room: preview, face tracking test, device choice. */
@@ -169,7 +185,14 @@ export function PreJoin({ code, name, onJoin, onBack }: { code: string; name: st
                 </div>
               </div>
             )}
-            <button className="btn btn--primary btn--block" onClick={() => onJoin({ camOn: camOn && !error, micOn: micOn && !error, videoDeviceId, audioDeviceId })}>
+            <button
+              className="btn btn--primary btn--block"
+              onClick={() => {
+                // Remember what was chosen, not what failed: a blocked camera shouldn't stick as "off".
+                savePrefs({ camOn, micOn });
+                onJoin({ camOn: camOn && !error, micOn: micOn && !error, videoDeviceId, audioDeviceId });
+              }}
+            >
               {error ? 'Join without camera' : 'Join the game'} <ArrowIcon size={18} />
             </button>
             <button className="link-btn" onClick={onBack}>

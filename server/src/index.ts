@@ -64,9 +64,12 @@ app.post('/api/rooms', (req, res) => {
 app.get('/api/rooms/:code', (req, res) => {
   const ip = clientIp(req);
   if (blocked(missLimiter, ip)) return void res.status(429).json({ error: TOO_MANY });
-  const exists = rooms.has(req.params.code.toUpperCase());
-  if (!exists) allow(missLimiter, ip);
-  res.json({ exists });
+  const room = rooms.get(req.params.code.toUpperCase());
+  if (!room) allow(missLimiter, ip);
+  // A returning player sends their reconnect token in a header (not the URL, so it stays out of
+  // logs) to learn whether their seat is still held and they can skip straight back in.
+  const token = req.get('x-seat');
+  res.json({ exists: !!room, seat: !!(room && token && room.hasSeat(token)) });
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, rooms: rooms.size, video: livekitEnabled }));

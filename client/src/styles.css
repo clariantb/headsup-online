@@ -548,6 +548,27 @@ textarea {
 .home__panel h2 {
   margin-bottom: 1rem;
 }
+.home__panel .home__invited {
+  margin: -0.6rem 0 1rem;
+}
+/* a stale link: dashed slip above the form, like a note clipped to it */
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1.5px dashed var(--yellow);
+  border-radius: 6px;
+  color: var(--fg);
+}
+.rejoining {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  color: var(--fg-2);
+}
+.rejoining strong {
+  color: var(--yellow);
+  letter-spacing: 0.2em;
+}
 .home__or {
   display: flex;
   align-items: center;
@@ -630,6 +651,19 @@ textarea {
   .face-art__card {
     top: 22px;
     font-size: 9.5px;
+  }
+  /* Invite links: the person was sent here to join, so the form comes first and the pitch
+     drops below it as a smaller explainer. */
+  .home--invite .home__right {
+    order: -1;
+  }
+  .home--invite .home__headline {
+    font-size: 1.35rem;
+    line-height: 1.15;
+    color: var(--fg-2);
+  }
+  .home--invite .home__facts {
+    margin-top: 0.9rem;
   }
 }
 

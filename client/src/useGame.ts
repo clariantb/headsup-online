@@ -23,6 +23,21 @@ export interface GameState {
 }
 
 const tokenKey = (code: string) => `headsup:token:${code}`;
+
+/** The reconnect token saved for a room, if this browser has played there. */
+export function savedSeat(code: string) {
+  try {
+    return localStorage.getItem(tokenKey(code));
+  } catch {
+    return null;
+  }
+}
+
+export function forgetSeat(code: string) {
+  try {
+    localStorage.removeItem(tokenKey(code));
+  } catch {}
+}
 const REPLACED_CODE = 4000; // server closes an older socket when the same player reconnects elsewhere
 
 export function useGame(code: string, name: string) {

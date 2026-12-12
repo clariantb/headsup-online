@@ -72,6 +72,11 @@ export class Room {
   }
 
   /** Returns the player for this socket, or an error message. */
+  /** Whether a reconnect token still has a seat here (it's gone once the player was dropped). */
+  hasSeat(token: string) {
+    return [...this.players.values()].some((p) => p.token === token);
+  }
+
   join(socket: WebSocket, name: string, token?: string): Player | string {
     const existing = token ? [...this.players.values()].find((p) => p.token === token) : undefined;
     if (existing) {

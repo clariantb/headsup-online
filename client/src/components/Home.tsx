@@ -57,12 +57,14 @@ function FaceArt() {
 export function Home({
   code,
   name,
+  notice,
   setName,
   onEnter,
   onHome,
 }: {
   code: string | null;
   name: string;
+  notice?: string | null;
   setName(n: string): void;
   onEnter(code: string): void;
   onHome(): void;
@@ -113,7 +115,7 @@ export function Home({
         <GitHubLink />
       </header>
       <main className="screen__body">
-        <div className="home">
+        <div className={`home ${code ? 'home--invite' : ''}`}>
           <section>
             <h1 className="home__headline">
               Stick a card on your forehead — a celebrity, a cartoon, that photo of your cousin — and ask yes-or-no questions until
@@ -136,7 +138,13 @@ export function Home({
                 void (code ? join(code) : create());
               }}
             >
+              {notice && (
+                <p className="notice small" role="status">
+                  {notice}
+                </p>
+              )}
               <h2>{code ? `Join room ${code}` : 'Start a game'}</h2>
+              {code && <p className="muted small home__invited">You've been invited to a game of Heads Up.</p>}
               <label className="field">
                 <span className="field__label">Your name</span>
                 <input value={name} maxLength={20} placeholder="What should we call you?" onChange={(e) => setName(e.target.value)} autoFocus />
