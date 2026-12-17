@@ -1,4 +1,4 @@
-# Heads Up Online
+# On Your Mind
 
 A video-call party game for 2–6 friends. Everyone wears a card on their forehead that follows their face. You can see everyone's card but your own, which shows as a black `?`.
 
@@ -59,7 +59,7 @@ To play with friends over the internet, the page needs HTTPS (browsers only allo
 4. On the server:
 
    ```bash
-   git clone https://github.com/clariantb/headsup-online.git && cd headsup-online
+   git clone https://github.com/clariantb/on-your-mind.git && cd on-your-mind
    cp .env.production.example .env
    # edit .env: DOMAIN, LIVEKIT_API_KEY, LIVEKIT_API_SECRET (32+ chars)
    docker compose -f docker-compose.prod.yml up -d --build

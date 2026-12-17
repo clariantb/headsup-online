@@ -138,5 +138,5 @@ wss.on('connection', (socket: WebSocket, req) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Heads Up server on http://localhost:${PORT} (video: ${livekitEnabled ? LIVEKIT_URL : 'off'})`);
+  console.log(`On Your Mind server on http://localhost:${PORT} (video: ${livekitEnabled ? LIVEKIT_URL : 'off'})`);
 });

@@ -1,4 +1,4 @@
-/* Heads Up Online: "printed party game" look. Card stock, ink outlines, flat print colours, offset shadows. */
+/* On Your Mind: "printed party game" look. Card stock, ink outlines, flat print colours, offset shadows. */
 
 :root {
   /* interface: a dark game table */
@@ -383,6 +383,7 @@ textarea {
   font-weight: 800;
   font-size: 1.25rem;
   letter-spacing: -0.03em;
+  white-space: nowrap;
   color: var(--fg);
   background: none;
   border: 0;

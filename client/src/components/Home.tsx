@@ -6,14 +6,14 @@ const DEMO_CARDS = ['Pikachu', 'Napoleon', 'Durian', 'Astronaut', 'Taylor Swift'
 
 export function Brand({ onClick }: { onClick?: () => void }) {
   return (
-    <button className="brand" onClick={onClick} aria-label="Heads Up Online — home">
+    <button className="brand" onClick={onClick} aria-label="On Your Mind — home">
       <Mark />
-      <span className="brand__word">Heads Up</span>
+      <span className="brand__word">On Your Mind</span>
     </button>
   );
 }
 
-export const REPO_URL = 'https://github.com/clariantb/headsup-online';
+export const REPO_URL = 'https://github.com/clariantb/on-your-mind';
 
 export function GitHubLink() {
   return (
@@ -144,7 +144,7 @@ export function Home({
                 </p>
               )}
               <h2>{code ? `Join room ${code}` : 'Start a game'}</h2>
-              {code && <p className="muted small home__invited">You've been invited to a game of Heads Up.</p>}
+              {code && <p className="muted small home__invited">You've been invited to a game of On Your Mind.</p>}
               <label className="field">
                 <span className="field__label">Your name</span>
                 <input value={name} maxLength={20} placeholder="What should we call you?" onChange={(e) => setName(e.target.value)} autoFocus />
