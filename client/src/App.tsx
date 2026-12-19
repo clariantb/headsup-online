@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RoomScreen } from './components/RoomScreen.tsx';
 import { PreJoin, lastPrefs } from './components/PreJoin.tsx';
-import { Brand, GitHubLink, Home } from './components/Home.tsx';
+import { Brand, Home } from './components/Home.tsx';
 import { forgetSeat, savedSeat } from './useGame.ts';
 import type { MediaPrefs } from './useMedia.ts';
 
@@ -128,8 +128,6 @@ function Rejoining({ code }: { code: string }) {
     <div className="screen">
       <header className="bar">
         <Brand />
-        <span className="bar__spacer" />
-        <GitHubLink />
       </header>
       <main className="screen__body">
         <p className="rejoining" role="status">
