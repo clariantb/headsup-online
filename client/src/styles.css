@@ -1738,6 +1738,39 @@ textarea {
   font-weight: 600;
 }
 
+.settings-grid__wide {
+  grid-column: 1 / -1;
+}
+
+/* the round's theme, stamped on the panel like a house rule */
+.theme-tag {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: -0.35rem 0 1rem;
+  padding: 0.5rem 0.7rem;
+  border: 2px solid var(--red);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-weight: 700;
+  line-height: 1.25;
+  transform: rotate(-0.6deg);
+}
+.theme-tag__label {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--red);
+}
+.fill-cards {
+  display: block;
+  margin: -0.4rem 0 0.9rem;
+  font-size: 0.85rem;
+}
+
 .waiting {
   text-align: center;
   color: var(--fg-2);

@@ -19,6 +19,7 @@ import {
   type Settings,
 } from '../../shared/protocol.ts';
 import { randomDeckCard } from '../../shared/decks.ts';
+import { isTheme, randomTheme } from '../../shared/themes.ts';
 
 // Print-style colours; all readable with black ink text on top.
 const COLORS = ['#f5b700', '#ff7a59', '#5b8def', '#3cc48a', '#b38cf5', '#f27aa6', '#ffa62b', '#2ec4c4'];
@@ -52,7 +53,9 @@ export class Room {
   private order: string[] = []; // join order in the lobby, turn order during a round
   private phase: Phase = 'lobby';
   private hostId = '';
-  private settings: Settings = { assignSeconds: 90, turnSeconds: 0 };
+  private settings: Settings = { assignSeconds: 90, turnSeconds: 0, theme: '' };
+  private theme: string | null = null;
+  private assignTimeUp = false;
   private cards = new Map<string, Card>(); // keyed by the player wearing the card
   private turnIndex = 0;
   private turnEndsAt: number | null = null;
@@ -150,6 +153,7 @@ export class Room {
         const s = msg.settings;
         if (s.assignSeconds !== undefined) this.settings.assignSeconds = clamp(s.assignSeconds, 0, 300);
         if (s.turnSeconds !== undefined) this.settings.turnSeconds = clamp(s.turnSeconds, 0, 300);
+        if (s.theme !== undefined && (s.theme === '' || s.theme === 'random' || isTheme(s.theme))) this.settings.theme = s.theme;
         break;
       }
       case 'start': {
@@ -223,6 +227,13 @@ export class Room {
         this.markSolved(player, 'gave-up');
         break;
       }
+      case 'fill-cards': {
+        // Host's way out when someone is stuck picking: deal them a card from the deck.
+        if (!isHost || this.phase !== 'assign') return;
+        this.fillMissingCards();
+        this.startPlay();
+        break;
+      }
       case 'end-round': {
         if (isHost && this.phase === 'play') this.endRound();
         break;
@@ -265,6 +276,8 @@ export class Room {
     inRound.forEach((id, i) => (this.players.get(id)!.assignedFor = inRound[(i + 1) % inRound.length]));
     this.phase = 'assign';
     this.solvedCount = 0;
+    this.theme = this.settings.theme === 'random' ? randomTheme() : this.settings.theme || null;
+    this.assignTimeUp = false;
     this.playStartedAt = null;
     this.playEndedAt = null;
     this.lap = 0;
@@ -272,24 +285,36 @@ export class Room {
     if (this.settings.assignSeconds > 0) {
       this.assignEndsAt = Date.now() + this.settings.assignSeconds * 1000;
       this.phaseTimer = setTimeout(() => {
-        // Anyone who didn't pick in time gets a random card from the built-in decks.
-        for (const p of this.roundPlayers()) {
-          if (!this.cards.has(p.id)) {
-            const picker = this.roundPlayers().find((q) => q.assignedFor === p.id);
-            this.cards.set(p.id, { ...randomDeckCard(), image: null, pickedBy: picker?.id ?? '' });
-          }
+        if (this.theme) {
+          // A random deck card wouldn't fit the theme, so wait for the pickers instead.
+          this.phaseTimer = null;
+          this.assignEndsAt = null;
+          this.assignTimeUp = true;
+        } else {
+          // Anyone who didn't pick in time gets a random card from the built-in decks.
+          this.fillMissingCards();
+          this.startPlay();
         }
-        this.startPlay();
         this.broadcast();
       }, this.settings.assignSeconds * 1000);
     }
     this.broadcastCards();
   }
 
+  private fillMissingCards() {
+    for (const p of this.roundPlayers()) {
+      if (!this.cards.has(p.id)) {
+        const picker = this.roundPlayers().find((q) => q.assignedFor === p.id);
+        this.cards.set(p.id, { ...randomDeckCard(), image: null, pickedBy: picker?.id ?? '' });
+      }
+    }
+  }
+
   private startPlay() {
     this.clearPhaseTimer();
     this.phase = 'play';
     this.assignEndsAt = null;
+    this.assignTimeUp = false;
     this.playStartedAt = Date.now();
     this.turnIndex = -1;
     this.advanceTurn();
@@ -480,6 +505,8 @@ export class Room {
       answers: Object.fromEntries(this.answers),
       answersAt: this.answers.size ? this.lastAnswerAt : null,
       round: this.round,
+      theme: this.phase === 'lobby' ? null : this.theme,
+      assignTimeUp: this.assignTimeUp,
       playStartedAt: this.playStartedAt,
       playEndedAt: this.playEndedAt,
       lap: this.lap,

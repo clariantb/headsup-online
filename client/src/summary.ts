@@ -68,6 +68,11 @@ export async function drawSummary(room: RoomView, cards: Record<string, Card>): 
   ctx.fillStyle = YELLOW;
   ctx.textAlign = 'right';
   ctx.fillText(`ROOM ${room.code} · ROUND ${room.round}`, W - PAD, 80);
+  if (room.theme) {
+    ctx.fillStyle = 'rgba(244,236,216,0.75)';
+    ctx.font = `500 17px ${MONO}`;
+    ctx.fillText(clip(ctx, `THEME: EVERY CARD ${room.theme.toUpperCase()}`, 560), W - PAD, 110);
+  }
   ctx.textAlign = 'left';
 
   const duration = room.playStartedAt && room.playEndedAt ? formatDuration(room.playEndedAt - room.playStartedAt) : '–';

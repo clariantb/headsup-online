@@ -11,9 +11,10 @@ interface Props {
   current: Card | null; // what you already submitted, if anything
   onSubmit(label: string, image: string | null, hint: string): void;
   onError(message: string): void;
+  theme: string | null;
 }
 
-export function CardPicker({ target, current, onSubmit, onError }: Props) {
+export function CardPicker({ target, current, onSubmit, onError, theme }: Props) {
   const [label, setLabel] = useState(current?.label ?? '');
   const [image, setImage] = useState<string | null>(current?.image ?? null);
   const [hint, setHint] = useState(current?.hint ?? '');
@@ -59,7 +60,9 @@ export function CardPicker({ target, current, onSubmit, onError }: Props) {
         <span className="swatch" />
         <h2>A card for {target.name}</h2>
       </div>
-      <p className="muted small">Everyone will see it except {target.name}.</p>
+      <p className="muted small">
+        Everyone will see it except {target.name}.{theme && ' It has to fit the theme.'}
+      </p>
 
       <button
         type="button"
@@ -111,11 +114,12 @@ export function CardPicker({ target, current, onSubmit, onError }: Props) {
       </label>
       <label className="field">
         <span className="field__label">
-          Hint <em>optional, {target.name} sees this</em>
+          Hint <em>{theme ? `optional, and with a theme you may not need one` : `optional, ${target.name} sees this`}</em>
         </span>
         <input value={hint} maxLength={MAX_HINT_LENGTH} placeholder="Cartoon character" onChange={(e) => setHint(e.target.value)} />
       </label>
 
+      {theme && <p className="picker__tip">The deck doesn't know the theme, so check a drawn card fits.</p>}
       <div className="picker__row">
         <select value={deck} onChange={(e) => setDeck(e.target.value)} aria-label="Deck to draw from">
           <option value="Any">Any deck</option>

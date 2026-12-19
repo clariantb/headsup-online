@@ -26,6 +26,7 @@ export const QUESTION_GAP_MS = 12_000;
 export interface Settings {
   assignSeconds: number; // 0 = no timer
   turnSeconds: number; // 0 = no timer
+  theme: string; // '' = no theme, 'random' = a new one each round, or one of THEMES
 }
 
 export interface PlayerView {
@@ -62,6 +63,10 @@ export interface RoomView {
   answers: Record<string, Answer>;
   answersAt: number | null; // epoch ms of the latest answer
   round: number;
+  theme: string | null; // this round's theme ("is green"): every card should fit it
+  // The pick timer ran out with a theme on. Nobody gets a random card (it wouldn't fit the theme),
+  // so the round waits, and the host can deal deck cards to whoever is still picking.
+  assignTimeUp: boolean;
   // This round's play, for the clock and the summary.
   playStartedAt: number | null; // epoch ms the first question could be asked
   playEndedAt: number | null; // epoch ms the cards were revealed
@@ -88,6 +93,7 @@ export type ClientMessage =
   | { type: 'got-it'; playerId: string }
   | { type: 'give-up' }
   | { type: 'end-round' }
+  | { type: 'fill-cards' }
   | { type: 'back-to-lobby' }
   | { type: 'kick'; playerId: string };
 
