@@ -6,6 +6,7 @@ import { CardBack, CardFace } from './CardFace.tsx';
 import { Countdown } from './Countdown.tsx';
 import { Elapsed, formatDuration } from './Elapsed.tsx';
 import { shareSummary } from '../summary.ts';
+import { THEMES } from '../../../shared/themes.ts';
 import { CheckIcon, CopyIcon, CrownIcon, DownloadIcon, FlagIcon, ShareIcon } from './Icons.tsx';
 
 interface PanelProps {
@@ -19,6 +20,17 @@ interface PanelProps {
 
 const nameOf = (room: RoomView, id: string | null) => room.players.find((p) => p.id === id)?.name ?? '?';
 const colorVar = (p: PlayerView) => ({ '--player-color': p.color }) as React.CSSProperties;
+
+/** The round's theme, as the rule it is: "Every card is green". */
+export function ThemeTag({ theme }: { theme: string | null }) {
+  if (!theme) return null;
+  return (
+    <p className="theme-tag">
+      <span className="theme-tag__label">Theme</span>
+      <span>Every card {theme}</span>
+    </p>
+  );
+}
 
 export function LobbyPanel({ room, me, send, showToast }: PanelProps) {
   const [copied, setCopied] = useState(false);
@@ -118,6 +130,18 @@ export function LobbyPanel({ room, me, send, showToast }: PanelProps) {
                 <option value={120}>2 minutes</option>
               </select>
             </label>
+            <label className="settings-grid__wide">
+              Theme
+              <select value={room.settings.theme} onChange={(e) => send({ type: 'settings', settings: { theme: e.target.value } })}>
+                <option value="">No theme</option>
+                <option value="random">A random theme each round</option>
+                {THEMES.map((t) => (
+                  <option key={t} value={t}>
+                    Every card {t}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="sheet__foot">
             <button className="btn btn--primary btn--block" disabled={connected < MIN_PLAYERS} onClick={() => send({ type: 'start' })}>
@@ -143,10 +167,22 @@ export function AssignPanel({ room, me, cards, send, showToast, serverOffset }: 
         <span className="mono small muted">Round {room.round}</span>
         <Countdown endsAt={room.assignEndsAt} serverOffset={serverOffset} />
       </div>
+      <ThemeTag theme={room.theme} />
       <p className="status-line" style={{ marginTop: 0, marginBottom: '0.9rem' }}>
         {waiting.length ? <>Still picking: {waiting.map((p) => p.name).join(', ')}.</> : 'Everyone is ready.'}
-        {room.assignEndsAt ? ' Anyone who runs out of time gets a random card.' : ''}
+        {room.assignTimeUp
+          ? ' Time is up, but the deck doesn\'t know the theme, so the round waits for them.'
+          : room.assignEndsAt
+            ? room.theme
+              ? ' When time runs out, the round waits for anyone still picking.'
+              : ' Anyone who runs out of time gets a random card.'
+            : ''}
       </p>
+      {me.isHost && waiting.length > 0 && (room.assignTimeUp || !room.assignEndsAt) && (
+        <button className="link-btn fill-cards" onClick={() => send({ type: 'fill-cards' })}>
+          Deal deck cards to {waiting.length === 1 ? waiting[0].name : 'everyone still picking'} and start
+        </button>
+      )}
       {!me.inRound ? (
         <div className="waiting">You joined mid-round, so you're watching this one. You'll get a card next round.</div>
       ) : target ? (
@@ -154,6 +190,7 @@ export function AssignPanel({ room, me, cards, send, showToast, serverOffset }: 
           key={target.id}
           target={target}
           current={cards[target.id]?.pickedBy === me.id ? cards[target.id] : null}
+          theme={room.theme}
           onSubmit={(label, image, hint) => send({ type: 'submit-card', label, image, hint })}
           onError={showToast}
         />
@@ -180,6 +217,7 @@ export function PlayPanel({ room, me, send, serverOffset }: PanelProps) {
         <Countdown endsAt={room.turnEndsAt} serverOffset={serverOffset} />
       </div>
       <RoundStats room={room} serverOffset={serverOffset} />
+      <ThemeTag theme={room.theme} />
 
       <div className={`who ${myTurn ? 'who--me' : ''}`}>
         <div className="who__kicker">{myTurn ? 'Your turn' : turn ? 'Now asking' : 'Free play'}</div>
@@ -372,6 +410,7 @@ export function ResultsPanel({ room, me, cards, send, showToast, serverOffset }:
         <span className="mono small muted">all cards revealed</span>
       </div>
       <RoundStats room={room} serverOffset={serverOffset} />
+      <ThemeTag theme={room.theme} />
 
       <div className="reveal">
         {room.players
