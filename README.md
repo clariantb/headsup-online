@@ -1,4 +1,4 @@
-# Heads Up Online
+# On Your Mind
 
 A video-call party game for 2–6 friends. Everyone wears a card on their forehead that follows their face. You can see everyone's card but your own, which shows as a black `?`.
 

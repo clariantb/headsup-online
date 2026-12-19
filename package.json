@@ -1,5 +1,5 @@
 {
-  "name": "headsup-online",
+  "name": "on-your-mind",
   "private": true,
   "version": "0.1.0",
   "workspaces": ["server", "client"],

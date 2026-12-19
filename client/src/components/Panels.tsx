@@ -26,7 +26,7 @@ export function LobbyPanel({ room, me, send, showToast }: PanelProps) {
   const share = async () => {
     // Phones get the native share sheet; desktops copy the link.
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      await navigator.share({ title: 'Heads Up Online', text: `Join my Heads Up game (room ${room.code})`, url: link }).catch(() => {});
+      await navigator.share({ title: 'On Your Mind', text: `Join my On Your Mind game (room ${room.code})`, url: link }).catch(() => {});
       return;
     }
     try {
