@@ -356,6 +356,80 @@ textarea {
   margin-bottom: 0.9rem;
 }
 
+/* lap, questions and clock for the round: three ruled boxes like a score pad */
+.round-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: -0.35rem 0 1rem;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.round-stats > div {
+  padding: 0.4rem 0.6rem 0.45rem;
+  min-width: 0;
+}
+.round-stats > div + div {
+  border-left: 1.5px dashed var(--edge-soft);
+}
+.round-stats__label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-2);
+}
+.round-stats__value {
+  display: block;
+  margin: 0.1rem 0 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.35rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.round-stats__toggle {
+  all: unset;
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.round-stats__toggle:hover .round-stats__label {
+  color: var(--fg);
+}
+.round-stats__toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+/* each player's question count, opened from the Questions box */
+.asked-by {
+  list-style: none;
+  padding: 0;
+  margin: -0.55rem 0 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.35rem;
+}
+.asked-by li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.55rem;
+  border: 1.5px dashed var(--edge-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 0.88rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.asked-by__n {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
 /* phase stepper on top of the room sheet */
 .steps {
   display: flex;
@@ -1905,6 +1979,16 @@ textarea {
   font-family: var(--font-mono);
   font-weight: 500;
   font-size: 1.05rem;
+}
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.share-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 .result-actions {
   display: flex;

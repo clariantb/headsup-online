@@ -4,7 +4,9 @@ import { CardPicker } from './CardPicker.tsx';
 import { AnswerTally } from './AnswerTally.tsx';
 import { CardBack, CardFace } from './CardFace.tsx';
 import { Countdown } from './Countdown.tsx';
-import { CheckIcon, CopyIcon, CrownIcon, FlagIcon } from './Icons.tsx';
+import { Elapsed, formatDuration } from './Elapsed.tsx';
+import { shareSummary } from '../summary.ts';
+import { CheckIcon, CopyIcon, CrownIcon, DownloadIcon, FlagIcon, ShareIcon } from './Icons.tsx';
 
 interface PanelProps {
   room: RoomView;
@@ -177,6 +179,7 @@ export function PlayPanel({ room, me, send, serverOffset }: PanelProps) {
         <span className="mono small muted">Round {room.round}</span>
         <Countdown endsAt={room.turnEndsAt} serverOffset={serverOffset} />
       </div>
+      <RoundStats room={room} serverOffset={serverOffset} />
 
       <div className={`who ${myTurn ? 'who--me' : ''}`}>
         <div className="who__kicker">{myTurn ? 'Your turn' : turn ? 'Now asking' : 'Free play'}</div>
@@ -221,7 +224,13 @@ export function PlayPanel({ room, me, send, serverOffset }: PanelProps) {
               <span className="swatch" />
               <span className="roster__name">{p.name}</span>
               <span className="roster__meta">
-                {p.solved === 'guessed' ? `got it #${p.solvedRank}` : p.solved === 'gave-up' ? 'gave up' : p.id === turn?.id ? 'asking' : ''}
+                {p.solved === 'guessed'
+                  ? `got it #${p.solvedRank} · ${solvedIn(room, p)}`
+                  : p.solved === 'gave-up'
+                    ? 'gave up'
+                    : p.id === turn?.id
+                      ? 'asking'
+                      : ''}
               </span>
             </li>
           ))}
@@ -284,14 +293,85 @@ function Notes({ storageKey }: { storageKey: string }) {
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
 
-export function ResultsPanel({ room, me, cards, send }: PanelProps) {
+/**
+ * Lap, questions and clock for the round. Tapping Questions switches between the table's total
+ * and how many each player has asked; the choice sticks for the rest of the visit.
+ */
+let showEachDefault = false;
+function RoundStats({ room, serverOffset }: { room: RoomView; serverOffset: number }) {
+  const [each, setEach] = useState(showEachDefault);
+  const done = room.phase === 'results';
+  const toggle = () => {
+    showEachDefault = !each;
+    setEach(!each);
+  };
+  const askers = room.players.filter((p) => p.inRound);
+  return (
+    <>
+      <div className="round-stats">
+        <div>
+          <span className="round-stats__label">{done ? 'Laps' : 'Lap'}</span>
+          <span className="round-stats__value">{room.lap || 1}</span>
+        </div>
+        <div>
+          <button className="round-stats__toggle" onClick={toggle} aria-expanded={each} aria-controls="asked-by">
+            <span className="round-stats__label">
+              Questions <span aria-hidden="true">{each ? '▴' : '▾'}</span>
+            </span>
+            <span className="round-stats__value">{room.questions}</span>
+          </button>
+        </div>
+        <div>
+          <span className="round-stats__label">Time</span>
+          <span className="round-stats__value">
+            <Elapsed since={room.playStartedAt} until={room.playEndedAt} serverOffset={serverOffset} />
+          </span>
+        </div>
+      </div>
+      {each && (
+        <ul className="asked-by" id="asked-by" aria-label="Questions asked by each player">
+          {askers.map((p) => (
+            <li key={p.id} style={colorVar(p)}>
+              <span className="swatch" />
+              <span className="roster__name">{p.name}</span>
+              <span className="asked-by__n">{p.asked}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** How far into the round this player was when they solved, e.g. "3:12". */
+function solvedIn(room: RoomView, p: PlayerView) {
+  return p.solvedAt && room.playStartedAt ? formatDuration(p.solvedAt - room.playStartedAt) : '';
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export function ResultsPanel({ room, me, cards, send, showToast, serverOffset }: PanelProps) {
   const ranked = [...room.players].sort((a, b) => b.score - a.score);
+  const [sharing, setSharing] = useState(false);
+  const share = async (how: 'share' | 'copy' | 'download') => {
+    setSharing(true);
+    try {
+      const done = await shareSummary(room, cards, how);
+      if (done) showToast(done);
+    } catch (err) {
+      showToast(`Couldn't make the picture: ${(err as Error).message ?? err}`);
+    } finally {
+      setSharing(false);
+    }
+  };
+  const canShareFiles = typeof navigator.canShare === 'function' && matchMedia('(pointer: coarse)').matches;
   return (
     <>
       <div className="sheet__head">
         <h2>Round {room.round}</h2>
         <span className="mono small muted">all cards revealed</span>
       </div>
+      <RoundStats room={room} serverOffset={serverOffset} />
 
       <div className="reveal">
         {room.players
@@ -301,7 +381,9 @@ export function ResultsPanel({ room, me, cards, send }: PanelProps) {
               <CardFace card={cards[p.id]} />
               <div className="reveal__who">{p.name}</div>
               <div className="reveal__how">
-                {p.solved === 'guessed' ? `got it #${p.solvedRank}` : p.solved === 'gave-up' ? 'gave up' : 'unsolved'} · by {nameOf(room, cards[p.id].pickedBy)}
+                {p.solved === 'guessed' ? `got it #${p.solvedRank} at ${solvedIn(room, p)}` : p.solved === 'gave-up' ? 'gave up' : 'unsolved'}
+                <br />
+                {plural(p.asked, 'question')} · by {nameOf(room, cards[p.id].pickedBy)}
               </div>
             </div>
           ))}
@@ -319,6 +401,22 @@ export function ResultsPanel({ room, me, cards, send }: PanelProps) {
         ))}
       </ol>
       <p className="status-line">The first to guess scores the most. Pickers get a point when their card is guessed.</p>
+
+      <div className="label">Share the round</div>
+      <div className="share-row">
+        {canShareFiles ? (
+          <button className="btn btn--sm" disabled={sharing} onClick={() => void share('share')}>
+            <ShareIcon size={16} /> Share picture
+          </button>
+        ) : (
+          <button className="btn btn--sm" disabled={sharing} onClick={() => void share('copy')}>
+            <CopyIcon size={16} /> Copy picture
+          </button>
+        )}
+        <button className="btn btn--sm" disabled={sharing} onClick={() => void share('download')}>
+          <DownloadIcon size={16} /> Save
+        </button>
+      </div>
 
       <div className="sheet__foot">
         {me.isHost ? (

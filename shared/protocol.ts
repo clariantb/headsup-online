@@ -41,6 +41,8 @@ export interface PlayerView {
   submitted: boolean; // has picked a card for assignedFor
   solved: 'no' | 'guessed' | 'gave-up';
   solvedRank: number | null;
+  solvedAt: number | null; // epoch ms when they guessed or gave up
+  asked: number; // questions they've asked this round (a question counts once someone answers it)
   gotItVotes: string[]; // ids of players who said this player guessed right
   hint: string | null; // optional category of the card they wear; the wearer sees it too
 }
@@ -60,6 +62,11 @@ export interface RoomView {
   answers: Record<string, Answer>;
   answersAt: number | null; // epoch ms of the latest answer
   round: number;
+  // This round's play, for the clock and the summary.
+  playStartedAt: number | null; // epoch ms the first question could be asked
+  playEndedAt: number | null; // epoch ms the cards were revealed
+  lap: number; // how many times the turn has gone around the table, counting the current one
+  questions: number; // questions asked this round
 }
 
 export interface Card {

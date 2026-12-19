@@ -39,6 +39,8 @@ interface Player {
   assignedFor: string | null;
   solved: 'no' | 'guessed' | 'gave-up';
   solvedRank: number | null;
+  solvedAt: number | null;
+  asked: number;
   gotItVotes: Set<string>;
   dropTimer: NodeJS.Timeout | null;
   lastReactionAt: number;
@@ -60,6 +62,10 @@ export class Room {
   private lastAnswerAt = 0;
   private solvedCount = 0;
   private round = 0;
+  private playStartedAt: number | null = null;
+  private playEndedAt: number | null = null;
+  private lap = 0;
+  private questions = 0;
   private phaseTimer: NodeJS.Timeout | null = null;
   private hostTimer: NodeJS.Timeout | null = null;
 
@@ -106,6 +112,8 @@ export class Room {
       assignedFor: null,
       solved: 'no',
       solvedRank: null,
+      solvedAt: null,
+      asked: 0,
       gotItVotes: new Set(),
       dropTimer: null,
       lastReactionAt: 0,
@@ -177,6 +185,12 @@ export class Room {
         const answer = ANSWERS.find((a) => a === msg.reaction);
         if (!answer || !turnId || turnId === player.id) return;
         if (now - this.lastAnswerAt > QUESTION_GAP_MS) this.answers.clear();
+        // The first answer to a question is what makes it count as asked.
+        if (this.answers.size === 0) {
+          this.questions++;
+          const asker = this.players.get(turnId);
+          if (asker) asker.asked++;
+        }
         this.lastAnswerAt = now;
         this.answers.set(player.id, answer); // your latest answer replaces your earlier one
         break;
@@ -251,6 +265,10 @@ export class Room {
     inRound.forEach((id, i) => (this.players.get(id)!.assignedFor = inRound[(i + 1) % inRound.length]));
     this.phase = 'assign';
     this.solvedCount = 0;
+    this.playStartedAt = null;
+    this.playEndedAt = null;
+    this.lap = 0;
+    this.questions = 0;
     if (this.settings.assignSeconds > 0) {
       this.assignEndsAt = Date.now() + this.settings.assignSeconds * 1000;
       this.phaseTimer = setTimeout(() => {
@@ -272,6 +290,7 @@ export class Room {
     this.clearPhaseTimer();
     this.phase = 'play';
     this.assignEndsAt = null;
+    this.playStartedAt = Date.now();
     this.turnIndex = -1;
     this.advanceTurn();
     this.broadcastCards();
@@ -287,6 +306,8 @@ export class Room {
       const idx = (this.turnIndex + step) % n;
       const p = this.players.get(this.order[idx])!;
       if (p.inRound && p.solved === 'no' && p.socket) {
+        // Coming back round to the same seat or an earlier one starts a new lap.
+        if (this.lap === 0 || idx <= this.turnIndex) this.lap++;
         this.turnIndex = idx;
         if (this.settings.turnSeconds > 0) {
           this.turnEndsAt = Date.now() + this.settings.turnSeconds * 1000;
@@ -310,6 +331,7 @@ export class Room {
 
   private markSolved(player: Player, how: 'guessed' | 'gave-up') {
     player.solved = how;
+    player.solvedAt = Date.now();
     player.gotItVotes.clear();
     if (how === 'guessed') {
       player.solvedRank = ++this.solvedCount;
@@ -327,6 +349,7 @@ export class Room {
   private endRound() {
     this.clearPhaseTimer();
     this.phase = 'results';
+    this.playEndedAt = this.playStartedAt ? Date.now() : null;
     this.turnEndsAt = null;
     this.skipVotes.clear();
     this.answers.clear();
@@ -355,6 +378,8 @@ export class Room {
     p.assignedFor = null;
     p.solved = 'no';
     p.solvedRank = null;
+    p.solvedAt = null;
+    p.asked = 0;
     p.gotItVotes.clear();
   }
 
@@ -441,6 +466,8 @@ export class Room {
           submitted: p.inRound && (!p.assignedFor || this.cards.get(p.assignedFor)?.pickedBy === p.id),
           solved: p.solved,
           solvedRank: p.solvedRank,
+          solvedAt: p.solvedAt,
+          asked: p.asked,
           gotItVotes: [...p.gotItVotes],
           hint: this.phase === 'play' || this.phase === 'results' ? this.cards.get(p.id)?.hint || null : null,
         };
@@ -453,6 +480,10 @@ export class Room {
       answers: Object.fromEntries(this.answers),
       answersAt: this.answers.size ? this.lastAnswerAt : null,
       round: this.round,
+      playStartedAt: this.playStartedAt,
+      playEndedAt: this.playEndedAt,
+      lap: this.lap,
+      questions: this.questions,
     };
   }
 
