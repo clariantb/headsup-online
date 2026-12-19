@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowIcon, GitHubIcon, Mark } from './Icons.tsx';
+import { ArrowIcon, Mark } from './Icons.tsx';
 
 const DEMO_CARDS = ['Capybara', 'Taylor Swift', 'Durian', 'Pikachu', 'Astronaut', 'Napoleon'];
 
@@ -9,16 +9,6 @@ export function Brand({ onClick }: { onClick?: () => void }) {
       <Mark />
       <span className="brand__word">On Your Mind</span>
     </button>
-  );
-}
-
-export const REPO_URL = 'https://github.com/clariantb/headsup-online';
-
-export function GitHubLink() {
-  return (
-    <a className="icon-btn" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source code on GitHub" title="Source code on GitHub">
-      <GitHubIcon />
-    </a>
   );
 }
 
@@ -143,8 +133,6 @@ export function Home({
     <div className="screen">
       <header className="bar">
         <Brand onClick={onHome} />
-        <span className="bar__spacer" />
-        <GitHubLink />
       </header>
       <main className="screen__body">
         <div className={`home ${code ? 'home--invite' : ''}`}>
