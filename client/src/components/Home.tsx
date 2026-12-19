@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowIcon, GitHubIcon, Mark } from './Icons.tsx';
-import { CardFace } from './CardFace.tsx';
 
-const DEMO_CARDS = ['Pikachu', 'Napoleon', 'Durian', 'Astronaut', 'Taylor Swift', 'Shrek', 'Capybara'];
+const DEMO_CARDS = ['Capybara', 'Taylor Swift', 'Durian', 'Pikachu', 'Astronaut', 'Napoleon'];
 
 export function Brand({ onClick }: { onClick?: () => void }) {
   return (
@@ -23,34 +22,67 @@ export function GitHubLink() {
   );
 }
 
-/** A face looking up at the card on its forehead, which keeps changing. */
-function FaceArt() {
+/** Cards dealt on the table: two you can read, and the face-down one that's yours. */
+function TableArt() {
   const [i, setI] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setI((n) => (n + 1) % DEMO_CARDS.length), 2200);
-    return () => clearInterval(t);
+    // The middle card keeps being re-dealt, unless the person asked for less motion.
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let t: ReturnType<typeof setInterval> | undefined;
+    const sync = () => {
+      clearInterval(t);
+      if (!reduce.matches) t = setInterval(() => setI((n) => (n + 1) % DEMO_CARDS.length), 2600);
+    };
+    sync();
+    reduce.addEventListener('change', sync);
+    return () => {
+      clearInterval(t);
+      reduce.removeEventListener('change', sync);
+    };
   }, []);
   return (
-    <div className="face-art" aria-hidden="true">
-      <svg viewBox="0 0 200 190">
-        <ellipse cx="100" cy="182" rx="62" ry="6" fill="rgba(23,20,15,0.12)" />
-        <circle cx="34" cy="118" r="13" fill="var(--yellow)" stroke="var(--print-ink)" strokeWidth="4" />
-        <circle cx="166" cy="118" r="13" fill="var(--yellow)" stroke="var(--print-ink)" strokeWidth="4" />
-        <circle cx="100" cy="112" r="68" fill="var(--yellow)" stroke="var(--print-ink)" strokeWidth="4" />
-        {/* eyes looking up at the card they can't see */}
-        <ellipse cx="76" cy="118" rx="13" ry="15" fill="var(--print)" stroke="var(--print-ink)" strokeWidth="3.5" />
-        <ellipse cx="124" cy="118" rx="13" ry="15" fill="var(--print)" stroke="var(--print-ink)" strokeWidth="3.5" />
-        <circle cx="78" cy="110" r="5.5" fill="var(--print-ink)" />
-        <circle cx="126" cy="110" r="5.5" fill="var(--print-ink)" />
-        <path d="M60 96c6-6 14-8 22-6M118 90c8-2 16 0 22 6" fill="none" stroke="var(--print-ink)" strokeWidth="4" strokeLinecap="round" />
-        <ellipse cx="100" cy="152" rx="8" ry="9" fill="var(--print-ink)" />
-        <circle cx="58" cy="142" r="8" fill="var(--pink)" opacity="0.55" />
-        <circle cx="142" cy="142" r="8" fill="var(--pink)" opacity="0.55" />
-      </svg>
-      <div className="face-art__card">
-        <CardFace key={i} card={{ label: DEMO_CARDS[i], image: null }} />
+    <div className="table-art" aria-hidden="true">
+      <div className="table-art__fan">
+        <div className="table-card table-card--a">
+          <small>Budi's card</small>
+          <strong>Napoleon</strong>
+          <small>guessed in 9</small>
+        </div>
+        <div className="table-card table-card--b">
+          <small>Sari's card</small>
+          <strong key={i} className="table-card__deal">
+            {DEMO_CARDS[i]}
+          </strong>
+          <small>still asking…</small>
+        </div>
+        <div className="table-card table-card--back">
+          <strong>?</strong>
+          <small>Your card</small>
+        </div>
       </div>
     </div>
+  );
+}
+
+function HowItWorks() {
+  return (
+    <section className="home-steps" aria-labelledby="home-steps-title">
+      <h2 id="home-steps-title">How a round goes</h2>
+      <ol>
+        <li>
+          <span>1</span>
+          <p>Everyone picks a card for the next person. Paste any picture, or draw one from the deck.</p>
+        </li>
+        <li>
+          <span>2</span>
+          <p>Your card sits on your forehead on camera. You see everyone's card but your own.</p>
+        </li>
+        <li>
+          <span>3</span>
+          <p>Take turns asking yes-or-no questions. First to guess scores the most.</p>
+        </li>
+      </ol>
+    </section>
   );
 }
 
@@ -116,20 +148,12 @@ export function Home({
       </header>
       <main className="screen__body">
         <div className={`home ${code ? 'home--invite' : ''}`}>
-          <section>
+          <section className="home__pitch">
+            <p className="home__kicker">A guessing game for video calls</p>
             <h1 className="home__headline">
-              Stick a card on your forehead — a celebrity, a cartoon, that photo of your cousin — and ask yes-or-no questions until
-              you work out <span className="hl">who you are.</span>
+              <span>Am I alive?</span> <span>Am I famous?</span> <span className="hl">Am I Shrek?</span>
             </h1>
-            <ul className="home__facts">
-              <li>2–6 players</li>
-              <li>No sign-up</li>
-              <li>Images never saved</li>
-            </ul>
-          </section>
 
-          <section className="home__right">
-            <FaceArt />
             <form
               className="sheet home__panel"
               onSubmit={(e) => {
@@ -181,6 +205,9 @@ export function Home({
               {error && <p className="error small">{error}</p>}
             </form>
           </section>
+
+          <TableArt />
+          <HowItWorks />
         </div>
       </main>
     </div>

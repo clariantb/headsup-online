@@ -134,16 +134,16 @@ export const GitHubIcon = ({ size = 20 }: { size?: number }) => (
 
 /** The brand mark: a card stuck on a forehead. */
 export function Mark({ size = 28 }: { size?: number }) {
+  // A card dealt onto the table: cream card stock, ink outline, hard shadow, a red question mark.
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="20" r="10.5" fill="var(--yellow)" stroke="var(--print-ink)" strokeWidth="2.2" />
-      <rect x="8.5" y="3" width="15" height="11" rx="2" fill="var(--print)" stroke="var(--print-ink)" strokeWidth="2.2" transform="rotate(-6 16 8.5)" />
-      <text x="16" y="12.2" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="var(--red)" fontFamily="var(--font-display)" transform="rotate(-6 16 8.5)">
-        ?
-      </text>
-      <circle cx="12.5" cy="21" r="1.2" fill="var(--print-ink)" />
-      <circle cx="19.5" cy="21" r="1.2" fill="var(--print-ink)" />
-      <path d="M12.5 25c2 1.6 5 1.6 7 0" fill="none" stroke="var(--print-ink)" strokeWidth="1.8" strokeLinecap="round" />
+      <g transform="rotate(-9 16 16)">
+        <rect x="9.5" y="5.5" width="15" height="21" rx="2.5" fill="var(--print-ink)" />
+        <rect x="7.5" y="3.5" width="15" height="21" rx="2.5" fill="var(--print)" stroke="var(--print-ink)" strokeWidth="2" />
+        <text x="15" y="18.5" textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--red)" fontFamily="var(--font-display)">
+          ?
+        </text>
+      </g>
     </svg>
   );
 }

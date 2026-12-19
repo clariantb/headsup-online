@@ -1,26 +1,28 @@
-/* On Your Mind: "printed party game" look. Card stock, ink outlines, flat print colours, offset shadows. */
+/* On Your Mind: "card table" look. A green felt table; everything you touch is a printed card on it:
+   cream card stock, ink outlines, flat print colours and hard offset shadows. */
 
 :root {
-  /* interface: a dark game table */
-  --bg: #211e19;
-  --surface: #2b2720;
-  --surface-2: #353027;
-  --surface-3: #423c31;
-  --fg: #f3ede2;
-  --fg-2: #b8af9f;
-  --fg-3: #7f7767;
-  --edge: #f3ede2;
-  --edge-soft: #5a5346;
-  --drop: #000;
+  /* the table: green felt. These are the colours of anything sitting straight on it. */
+  --bg: #123a2c;
+  --surface: #0d2e22;
+  --surface-2: #174535;
+  --surface-3: #1f5141;
+  --fg: #f4ecd8;
+  --fg-2: #bccabb;
+  --fg-3: #7d9688;
+  --edge: #0b0a07;
+  --edge-soft: #2d5c4b;
+  --drop: #0b0a07;
+  --focus: #ffcf4a;
 
-  /* print: the physical bits (cards, stamps, tape) stay printed on card stock */
-  --print: #fffdf8;
+  /* print: cards, stamps and tape, printed on cream card stock */
+  --print: #f6efdd;
   --print-ink: #17140f;
 
-  --red: #ef4a38;
-  --yellow: #f5b700;
+  --red: #c23f28;
+  --yellow: #ffcf4a;
   --blue: #6b8cff;
-  --green: #23ad64;
+  --green: #1b7a48;
   --pink: #f27aa6;
   --orange: #ff8a1f;
 
@@ -42,6 +44,31 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Paper: panels, buttons, inputs and tickets are cream cards on the felt. Re-pointing the colour
+   tokens here means every rule inside them (labels, rosters, fields) prints in ink on cream. */
+.sheet,
+.btn,
+.icon-btn,
+.ticket,
+.banner,
+.drawer-handle {
+  --surface: #f4ecd8;
+  --surface-2: #ebe1c7;
+  --surface-3: #dccfb1;
+  --fg: #17140f;
+  --fg-2: #5c5446;
+  --fg-3: #8d8371;
+  --edge: #0b0a07;
+  --edge-soft: #c2b69b;
+  --focus: #2457c5;
+  color: var(--fg);
+}
+.sheet input,
+.sheet select,
+.sheet textarea {
+  background: #fffaf0;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -51,7 +78,7 @@ body {
   min-height: 100vh;
   background-color: var(--bg);
   /* faint dot grid on the table */
-  background-image: radial-gradient(rgba(243, 237, 226, 0.06) 1px, transparent 1.2px);
+  background-image: radial-gradient(rgba(244, 236, 216, 0.07) 1px, transparent 1.2px);
   background-size: 18px 18px;
 }
 
@@ -87,7 +114,7 @@ kbd {
   opacity: 0.65;
 }
 :focus-visible {
-  outline: 3px solid var(--yellow);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -165,8 +192,8 @@ kbd {
   color: var(--print);
 }
 .btn--ink {
-  background: var(--fg);
-  color: var(--print-ink);
+  background: var(--print-ink);
+  color: var(--print);
 }
 .btn--yellow,
 .btn--selected {
@@ -262,7 +289,7 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  box-shadow: 0 0 0 3px var(--yellow);
+  box-shadow: 0 0 0 3px var(--focus);
 }
 input::placeholder,
 textarea::placeholder {
@@ -271,7 +298,7 @@ textarea::placeholder {
 select {
   appearance: none;
   padding-right: 2em;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23f3ede2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2317140f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75em center;
   cursor: pointer;
@@ -357,7 +384,7 @@ textarea {
 .steps li.is-current {
   border-color: var(--fg);
   background: var(--fg);
-  color: var(--print-ink);
+  color: var(--surface);
 }
 
 /* ---------- top bar ---------- */
@@ -433,7 +460,7 @@ textarea {
   text-align: left;
 }
 .banner--warn {
-  background: #3d201a;
+  background: #f7d9cf;
   border-color: var(--red);
 }
 .banner--action {
@@ -475,6 +502,8 @@ textarea {
 .screen__body {
   flex: 1;
   display: grid;
+  /* one column as wide as the screen, so "width: 100%" children never outgrow a phone */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 1rem 1.25rem 2.5rem;
 }
@@ -505,70 +534,51 @@ textarea {
 
 /* ---------- home ---------- */
 .home {
-  width: min(1080px, 100%);
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 2.5rem 3rem;
-  align-items: center;
-}
-.home__headline {
-  font-size: clamp(1.9rem, 3.7vw, 3rem);
-  font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-  max-width: 18em;
-}
-.home__headline .hl {
-  white-space: nowrap;
-  color: var(--yellow);
-}
-.home__sub {
-  font-size: 1.15rem;
-  color: var(--fg-2);
-  max-width: 30em;
-  margin-top: 1.4rem;
-}
-.home__facts {
+  width: min(1180px, 100%);
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 1.5rem 0 0;
-  padding: 0;
+  align-items: center;
+  gap: 2.5rem 3.5rem;
+  margin-top: 1.5rem;
 }
-.home__facts li {
-  color: var(--fg-2);
-  list-style: none;
+.home__pitch {
+  flex: 1 1 440px;
+  min-width: 0;
+}
+.home__kicker {
+  margin: 0 0 1rem;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
-  border: 1.5px solid var(--fg);
-  border-radius: 999px;
-  padding: 0.3rem 0.75rem;
-  background: var(--surface);
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--yellow);
+}
+.home__headline {
+  font-size: clamp(2.6rem, 5.2vw, 4.4rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+/* one question per line */
+.home__headline span {
+  display: block;
+  white-space: nowrap;
+}
+.home__headline .hl {
+  color: var(--yellow);
+}
+.home__panel {
+  margin-top: 2.25rem;
+  max-width: 440px;
+  padding: 1.6rem;
+  border-width: 2.5px;
+  box-shadow: 7px 7px 0 var(--drop);
 }
 .home__panel h2 {
   margin-bottom: 1rem;
 }
 .home__panel .home__invited {
   margin: -0.6rem 0 1rem;
-}
-/* a stale link: dashed slip above the form, like a note clipped to it */
-.notice {
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.8rem;
-  border: 1.5px dashed var(--yellow);
-  border-radius: 6px;
-  color: var(--fg);
-}
-.rejoining {
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
-  color: var(--fg-2);
-}
-.rejoining strong {
-  color: var(--yellow);
-  letter-spacing: 0.2em;
 }
 .home__or {
   display: flex;
@@ -600,71 +610,186 @@ textarea {
   text-transform: uppercase;
   text-align: center;
 }
+/* a stale link: a dashed slip clipped above the form */
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1.5px dashed var(--red);
+  border-radius: 6px;
+  color: var(--fg);
+}
+.rejoining {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  color: var(--fg-2);
+}
+.rejoining strong {
+  color: var(--yellow);
+  letter-spacing: 0.2em;
+}
 
-/* face peeking over the form, looking up at its card */
-.home__right {
+/* cards dealt on the felt: two you can read, and yours face down */
+.table-art {
+  flex: 1 1 400px;
+  min-width: 0;
+  height: 560px;
+}
+.table-art__fan {
+  position: relative;
+  width: 460px;
+  height: 560px;
+  margin: 0 auto;
+  transform-origin: top center;
+}
+.table-card {
+  position: absolute;
+  width: 200px;
+  height: 280px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  justify-content: space-between;
+  border: 2.5px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 6px 6px 0 var(--drop);
+  background: var(--print);
+  color: var(--print-ink);
 }
-.home__right .sheet {
-  position: relative;
-  z-index: 1;
-  width: 100%;
+.table-card small {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.face-art {
-  position: relative;
-  width: 210px;
-  margin-bottom: -34px;
+.table-card small:last-child {
+  align-self: flex-end;
+  text-transform: none;
+  letter-spacing: 0;
 }
-.face-art svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: 56px;
+.table-card strong {
+  font-family: var(--font-display);
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
-.face-art__card {
-  position: absolute;
-  left: 50%;
-  top: 30px;
-  width: 58%;
-  transform: translateX(-50%) rotate(-5deg);
-  font-size: 13px;
-  z-index: 1;
-}
-.face-art__card .card {
+.table-card__deal {
   animation: card-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   transform-origin: 50% 100%;
+}
+.table-card--a {
+  left: 0;
+  top: 64px;
+  transform: rotate(-14deg);
+}
+.table-card--b {
+  left: 210px;
+  top: 12px;
+  transform: rotate(4deg);
+}
+.table-card--back {
+  left: 118px;
+  top: 250px;
+  width: 220px;
+  height: 300px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--red) repeating-linear-gradient(45deg, transparent 0 9px, rgba(244, 236, 216, 0.16) 9px 11px);
+  color: var(--print);
+  box-shadow: 8px 8px 0 var(--drop);
+  transform: rotate(-3deg);
+}
+.table-card--back::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 2px solid var(--print);
+  border-radius: 8px;
+}
+.table-card--back strong {
+  position: relative;
+  font-size: 6rem;
+}
+.table-card--back small,
+.table-card--back small:last-child {
+  position: relative;
+  align-self: center;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* how a round goes */
+.home-steps {
+  flex: 1 1 100%;
+  margin-top: 1.5rem;
+  padding-top: 2rem;
+  border-top: 2px dashed rgba(244, 236, 216, 0.3);
+}
+.home-steps h2 {
+  margin-bottom: 1.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--yellow);
+}
+.home-steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.25rem 2rem;
+}
+.home-steps li {
+  display: flex;
+  gap: 0.9rem;
+}
+.home-steps span {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+  background: var(--print);
+  color: var(--print-ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  box-shadow: 3px 3px 0 var(--drop);
+}
+.home-steps p {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.4;
 }
 
 @media (max-width: 860px) {
   .home {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
+    gap: 1.75rem;
+    margin-top: 0.5rem;
   }
-  .face-art {
-    width: 150px;
-    margin-bottom: -26px;
+  /* Scaled down, the fan still lays out at full width, so centre it and clip its box: otherwise
+     it would make the whole page wider than a phone. */
+  .table-art {
+    position: relative;
+    height: 385px;
+    overflow: clip;
   }
-  .face-art svg {
-    margin-top: 40px;
+  .table-art__fan {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    margin: 0;
+    transform: translateX(-50%) scale(0.68);
   }
-  .face-art__card {
-    top: 22px;
-    font-size: 9.5px;
-  }
-  /* Invite links: the person was sent here to join, so the form comes first and the pitch
-     drops below it as a smaller explainer. */
-  .home--invite .home__right {
-    order: -1;
-  }
-  .home--invite .home__headline {
-    font-size: 1.35rem;
-    line-height: 1.15;
-    color: var(--fg-2);
-  }
-  .home--invite .home__facts {
-    margin-top: 0.9rem;
+  /* Invite links: the person came to join, so the form leads and the decoration steps aside. */
+  .home--invite .table-art {
+    display: none;
   }
 }
 
@@ -899,7 +1024,7 @@ textarea {
   border-radius: 14px;
   box-shadow: var(--shadow);
   overflow: hidden;
-  background: #2a2620;
+  background: #0b281e;
   transition: box-shadow 0.2s;
 }
 .tile--turn {
@@ -907,7 +1032,7 @@ textarea {
   box-shadow: 0 0 0 4px var(--yellow), 6px 6px 0 4px var(--drop);
 }
 .tile--speaking:not(.tile--turn) {
-  box-shadow: 0 0 0 3px var(--green), var(--shadow);
+  box-shadow: 0 0 0 3px var(--print), var(--shadow);
 }
 .tile--away {
   filter: grayscale(1);
@@ -932,7 +1057,7 @@ textarea {
   align-items: flex-start;
   justify-content: center;
   overflow: hidden;
-  background: repeating-linear-gradient(-45deg, #2a2620 0 14px, #312c25 14px 28px);
+  background: repeating-linear-gradient(-45deg, #0b281e 0 14px, #0f3126 14px 28px);
 }
 .tile__avatar span {
   --size: min(30cqh, 36cqw);
@@ -1224,8 +1349,8 @@ textarea {
   aspect-ratio: 4 / 3;
   /* cream rim so the card back reads against dark video */
   border-color: var(--print);
-  box-shadow: 0 0 0 0.1em var(--print-ink), 0.28em 0.28em 0 rgba(23, 20, 15, 0.45);
-  background: var(--print-ink) repeating-linear-gradient(45deg, transparent 0 0.45em, rgba(255, 253, 248, 0.07) 0.45em 0.9em);
+  box-shadow: 0 0 0 0.1em var(--print-ink), 0.28em 0.28em 0 rgba(11, 10, 7, 0.55);
+  background: var(--red) repeating-linear-gradient(45deg, transparent 0 0.45em, rgba(244, 236, 216, 0.14) 0.45em 0.55em);
   color: var(--print);
   display: flex;
   flex-direction: column;
@@ -1238,7 +1363,7 @@ textarea {
   content: '';
   position: absolute;
   inset: 0.32em;
-  border: 0.07em solid rgba(255, 253, 248, 0.35);
+  border: 0.07em solid var(--print);
   border-radius: 0.3em;
 }
 .card__q {
@@ -1246,7 +1371,7 @@ textarea {
   font-weight: 800;
   font-size: 3.2em;
   line-height: 0.9;
-  color: var(--yellow);
+  color: var(--print);
 }
 .card__hint {
   font-family: var(--font-mono);
@@ -1256,7 +1381,7 @@ textarea {
   text-align: center;
   padding: 0 0.6em;
   line-height: 1.15;
-  color: rgba(255, 253, 248, 0.8);
+  color: var(--print);
 }
 
 /* ---------- answer tally: how the table answered the asker ---------- */
@@ -1302,6 +1427,7 @@ textarea {
   font-family: var(--font-mono);
   font-weight: 500;
   background: var(--print);
+  color: var(--print-ink);
   border: 1.5px solid var(--print-ink);
   border-radius: 999px;
   min-width: 1.6em;
@@ -1310,9 +1436,11 @@ textarea {
 }
 .tally__chip--yes {
   background: var(--green);
+  color: var(--print);
 }
 .tally__chip--no {
   background: var(--red);
+  color: var(--print);
 }
 .tally__chip--maybe {
   background: var(--yellow);
@@ -1419,7 +1547,7 @@ textarea {
   cursor: pointer;
 }
 .invite button:hover {
-  background: #ffc933;
+  background: #f5c232;
 }
 .invite code {
   color: var(--fg-2);
@@ -1513,8 +1641,8 @@ textarea {
   height: 1.8rem;
   display: grid;
   place-items: center;
-  border: 2px solid var(--yellow);
-  color: var(--yellow);
+  border: 2px solid var(--fg);
+  color: var(--fg);
   border-radius: 50%;
   font-family: var(--font-mono);
   font-weight: 500;
@@ -1667,8 +1795,8 @@ textarea {
 }
 .dropzone:hover,
 .dropzone--over {
-  background: #3a321a;
-  border-color: var(--yellow);
+  background: #fff1c2;
+  border-color: var(--print-ink);
 }
 .dropzone__empty {
   display: grid;
