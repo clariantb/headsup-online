@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CODE_LENGTH } from '../../shared/protocol.ts';
 import { RoomScreen } from './components/RoomScreen.tsx';
 import { PreJoin, lastPrefs } from './components/PreJoin.tsx';
 import { Brand, Home } from './components/Home.tsx';
@@ -8,7 +9,7 @@ import type { MediaPrefs } from './useMedia.ts';
 const NAME_KEY = 'headsup:name';
 
 function codeFromPath() {
-  const m = location.pathname.match(/^\/r\/([A-Za-z]{4})\/?$/);
+  const m = location.pathname.match(new RegExp(`^/r/([A-Za-z]{${CODE_LENGTH}})/?$`));
   return m ? m[1].toUpperCase() : null;
 }
 

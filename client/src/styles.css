@@ -315,7 +315,12 @@ textarea {
   margin: 0.4rem 0 0.9rem;
   cursor: pointer;
 }
+.lock .check {
+  margin: 0.7rem 0 0;
+  font-size: 0.88rem;
+}
 .check input {
+  flex: none;
   appearance: none;
   width: 22px;
   height: 22px;
@@ -683,6 +688,12 @@ textarea {
   letter-spacing: 0.45em;
   text-transform: uppercase;
   text-align: center;
+}
+@media (max-width: 760px) {
+  .code-input {
+    letter-spacing: 0.2em;
+    min-width: 0;
+  }
 }
 /* a stale link: a dashed slip clipped above the form */
 .notice {

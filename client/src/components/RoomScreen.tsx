@@ -8,7 +8,7 @@ import { Tile, type Overlay } from './Tile.tsx';
 import { DevicePicker } from './DevicePicker.tsx';
 import { Brand } from './Home.tsx';
 import { CamIcon, CamOffIcon, CheckIcon, ExitIcon, GearIcon, MicIcon, MicOffIcon, SpeakerIcon } from './Icons.tsx';
-import { AssignPanel, LobbyPanel, PlayPanel, ResultsPanel } from './Panels.tsx';
+import { AssignPanel, LobbyPanel, PlayPanel, ResultsPanel, LockToggle } from './Panels.tsx';
 import { GuessDialog, GuessStrips } from './Guesses.tsx';
 import { useFitGrid } from '../useFitGrid.ts';
 import { AnswerTally } from './AnswerTally.tsx';
@@ -141,6 +141,7 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
                   onChange={media.setDevice}
                   showAudio={media.mode === 'livekit'}
                 />
+                {me.isHost && <LockToggle room={room} send={send} />}
                 <label className="check">
                   <input
                     type="checkbox"

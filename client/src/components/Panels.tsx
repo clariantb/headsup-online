@@ -9,6 +9,16 @@ import { shareSummary } from '../summary.ts';
 import { THEMES } from '../../../shared/themes.ts';
 import { CheckIcon, CopyIcon, CrownIcon, DownloadIcon, FlagIcon, ShareIcon } from './Icons.tsx';
 
+/** Host's switch to stop anyone new from joining. */
+export function LockToggle({ room, send }: Pick<PanelProps, 'room' | 'send'>) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={room.locked} onChange={(e) => send({ type: 'lock', locked: e.target.checked })} />
+      Lock the room so nobody new can join
+    </label>
+  );
+}
+
 interface PanelProps {
   room: RoomView;
   me: PlayerView;
@@ -68,6 +78,13 @@ export function LobbyPanel({ room, me, send, showToast }: PanelProps) {
           {copied ? 'Copied' : 'Invite'}
         </button>
       </div>
+      {me.isHost ? (
+        <div className="lock">
+          <LockToggle room={room} send={send} />
+        </div>
+      ) : (
+        room.locked && <p className="status-line">The room is locked. Nobody new can join.</p>
+      )}
 
       <div className="label">Players</div>
       <ul className="roster">
