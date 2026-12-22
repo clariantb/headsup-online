@@ -47,7 +47,7 @@ export function App() {
     const seat = savedSeat(code);
     fetch(`/api/rooms/${code}`, { headers: seat ? { 'X-Seat': seat } : {} })
       .then((res) => (res.ok ? res.json() : null))
-      .then((body: { exists: boolean; seat: boolean } | null) => {
+      .then((body: { exists: boolean; seat: boolean; votedOut: boolean } | null) => {
         if (cancelled) return;
         if (body && !body.exists) {
           // The link is stale: say so now, not after they've typed a name.
@@ -55,6 +55,12 @@ export function App() {
           history.replaceState(null, '', '/');
           setCode(null);
           setNotice(`Room ${code} has ended. Start a new game, or ask for a fresh link.`);
+          return setStage('home');
+        }
+        if (body?.votedOut) {
+          history.replaceState(null, '', '/');
+          setCode(null);
+          setNotice(`The other players voted you out of room ${code}. You can start your own game.`);
           return setStage('home');
         }
         if (body?.seat && loadName().trim()) {

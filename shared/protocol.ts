@@ -23,6 +23,15 @@ export type Answer = (typeof ANSWERS)[number];
 // After this long with no new answer, the next answer starts a new question.
 export const QUESTION_GAP_MS = 12_000;
 
+/**
+ * Votes to put someone out: more than half of the other connected players. With only one other
+ * player that would be a one-person kick, so there's no vote (null).
+ */
+export function kickVotesNeeded(players: { id: string; connected: boolean }[], targetId: string): number | null {
+  const others = players.filter((p) => p.connected && p.id !== targetId).length;
+  return others < 2 ? null : Math.floor(others / 2) + 1;
+}
+
 export interface Settings {
   assignSeconds: number; // 0 = no timer
   turnSeconds: number; // 0 = no timer
@@ -45,6 +54,10 @@ export interface PlayerView {
   solvedAt: number | null; // epoch ms when they guessed or gave up
   asked: number; // questions they've asked this round (a question counts once someone answers it)
   gotItVotes: string[]; // ids of players who said this player guessed right
+  guess: string | null; // typed guess waiting for the table to say Got it or Nope
+  nopeVotes: string[]; // ids of players who said that guess is wrong
+  wrongGuesses: string[]; // guesses the table turned down this round
+  kickVotes: string[]; // ids of players who want this player out of the room
   hint: string | null; // optional category of the card they wear; the wearer sees it too
 }
 
@@ -91,11 +104,14 @@ export type ClientMessage =
   | { type: 'new-question' }
   | { type: 'skip-vote' }
   | { type: 'got-it'; playerId: string }
+  | { type: 'guess'; text: string } // '' takes it back
+  | { type: 'nope'; playerId: string }
   | { type: 'give-up' }
   | { type: 'end-round' }
   | { type: 'fill-cards' }
   | { type: 'back-to-lobby' }
-  | { type: 'kick'; playerId: string };
+  | { type: 'kick'; playerId: string } // host only
+  | { type: 'kick-vote'; playerId: string }; // anyone; a second one takes the vote back
 
 export type ServerMessage =
   | {

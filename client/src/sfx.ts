@@ -44,6 +44,7 @@ export const sfx = {
   yourTurn: () => play(() => [660, 880, 1320].forEach((f, i) => tone(f, i * 0.09, 0.22, 'triangle'))),
   turn: () => play(() => tone(520, 0, 0.15, 'sine', 0.08)),
   reaction: () => play(() => tone(980, 0, 0.07, 'square', 0.03)),
+  guess: () => play(() => [587, 784].forEach((f, i) => tone(f, i * 0.14, 0.2, 'triangle'))),
   solved: () => play(() => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.08, 0.3, 'triangle'))),
   gaveUp: () => play(() => [392, 330, 262].forEach((f, i) => tone(f, i * 0.12, 0.25, 'sawtooth', 0.05))),
   results: () =>

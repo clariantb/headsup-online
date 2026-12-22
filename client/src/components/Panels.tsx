@@ -201,7 +201,7 @@ export function AssignPanel({ room, me, cards, send, showToast, serverOffset }: 
   );
 }
 
-export function PlayPanel({ room, me, send, serverOffset }: PanelProps) {
+export function PlayPanel({ room, me, send, serverOffset, onGuess }: PanelProps & { onGuess?(): void }) {
   const [confirmGiveUp, setConfirmGiveUp] = useState(false);
   const turn = room.players.find((p) => p.id === room.turnPlayerId) ?? null;
   const myTurn = turn?.id === me.id;
@@ -249,6 +249,12 @@ export function PlayPanel({ room, me, send, serverOffset }: PanelProps) {
             <CardBack hint={me.hint} />
             <p>{me.hint ? <>The picker says it's a <strong>{me.hint.toLowerCase()}</strong>.</> : 'No hint this round.'}</p>
           </div>
+          {onGuess && (
+            <button className="btn btn--guess btn--block guess-open" onClick={onGuess}>
+              Make a guess
+            </button>
+          )}
+          {me.wrongGuesses.length > 0 && <p className="status-line">You're not: {me.wrongGuesses.join(', ')}.</p>}
           <Notes storageKey={`headsup:notes:${room.code}:${room.round}`} />
         </>
       )}
@@ -273,7 +279,7 @@ export function PlayPanel({ room, me, send, serverOffset }: PanelProps) {
             </li>
           ))}
       </ul>
-      <p className="status-line">When someone names their card, tap Got it on their video.</p>
+      <p className="status-line">When someone guesses, tap Got it or Nope. If they just say it out loud, tap Got it on their video.</p>
 
       {(guessing || me.isHost) && (
         <div className="host-tools">

@@ -135,6 +135,10 @@ export function PreJoin({ code, name, onJoin, onBack }: { code: string; name: st
     solvedAt: null,
     asked: 0,
     gotItVotes: [],
+    guess: null,
+    nopeVotes: [],
+    wrongGuesses: [],
+    kickVotes: [],
     hint: null,
   };
 
