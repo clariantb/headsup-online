@@ -13,6 +13,7 @@ services:
     restart: unless-stopped
     environment:
       LIVEKIT_URL: wss://${DOMAIN}
+      LIVEKIT_API_URL: http://livekit:7880 # server to server, inside Docker's network
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
     ports:

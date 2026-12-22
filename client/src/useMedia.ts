@@ -34,10 +34,23 @@ export interface Media {
   audioDeviceId: string | undefined;
   setDevice(kind: 'videoinput' | 'audioinput', deviceId: string): void;
   error: string | null;
+  /** How loud a player is for you only, 0..1. */
+  volumeOf(playerId: string): number;
+  setVolume(playerId: string, volume: number): void;
 }
 
-const POSE_SEND_INTERVAL_MS = 80;
+const POSE_SEND_INTERVAL_MS = 38; // just under one camera frame, so every tracked frame goes out
 const CAMERA = 'camera' as Track.Source; // Track.Source.Camera, without importing LiveKit eagerly
+const VOLUMES_KEY = 'headsup:volumes';
+
+function loadVolumes(): Record<string, number> {
+  try {
+    return JSON.parse(sessionStorage.getItem(VOLUMES_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -76,6 +89,30 @@ export function useMedia(playerId: string | null, livekit: { url: string; token:
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [speaking, setSpeaking] = useState<Set<string>>(new Set());
   const audioHost = useRef<HTMLDivElement | null>(null);
+  const [volumes, setVolumes] = useState(loadVolumes);
+  const volumesRef = useRef(volumes);
+
+  const applyVolume = useCallback((lk: LKRoom, id: string) => {
+    const volume = volumesRef.current[id] ?? 1;
+    const participant = lk.remoteParticipants.get(id);
+    participant?.setVolume(volume);
+    // iPhones ignore element volume but do honour muted, so silence works everywhere.
+    for (const pub of participant?.audioTrackPublications.values() ?? []) {
+      pub.track?.attachedElements.forEach((el) => (el.muted = volume === 0));
+    }
+  }, []);
+
+  const setVolume = useCallback(
+    (id: string, volume: number) => {
+      volumesRef.current = { ...volumesRef.current, [id]: volume };
+      setVolumes(volumesRef.current);
+      try {
+        sessionStorage.setItem(VOLUMES_KEY, JSON.stringify(volumesRef.current));
+      } catch {}
+      if (roomRef.current) applyVolume(roomRef.current, id);
+    },
+    [applyVolume],
+  );
 
   // ---- LiveKit mode ----
   useEffect(() => {
@@ -103,8 +140,11 @@ export function useMedia(playerId: string | null, livekit: { url: string; token:
       host = audioEls;
       audioHost.current = audioEls;
 
-      lk.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
-        if (track.kind === 'audio') audioEls.appendChild(track.attach());
+      lk.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub, participant) => {
+        if (track.kind === 'audio') {
+          audioEls.appendChild(track.attach());
+          applyVolume(lk, participant.identity);
+        }
         bump();
       })
         .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
@@ -146,7 +186,7 @@ export function useMedia(playerId: string | null, livekit: { url: string; token:
       host?.remove();
       roomRef.current = null;
     };
-  }, [playerId, livekit, bump]);
+  }, [playerId, livekit, bump, applyVolume]);
 
   // ---- local-only mode: no video server, but still show your own camera and tracking ----
   useEffect(() => {
@@ -259,5 +299,7 @@ export function useMedia(playerId: string | null, livekit: { url: string; token:
     audioDeviceId,
     setDevice,
     error,
+    volumeOf: (id) => volumes[id] ?? 1,
+    setVolume,
   };
 }

@@ -19,13 +19,14 @@ interface Props {
   reactions?: ReactionBubble[];
   showTag?: boolean;
   tally?: ReactNode; // the table's answers, on the asker's tile
+  menu?: ReactNode; // volume and vote to kick, in the corner
   children?: ReactNode; // per-tile actions
 }
 
-const SMOOTHING = 0.35; // 0..1 per frame; higher follows faster
+const SMOOTHING = 0.35; // 0..1 per 1/60 s; higher follows faster
 const FACE_LOST_MS = 2000;
 
-export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactions = [], showTag = true, tally, children }: Props) {
+export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactions = [], showTag = true, tally, menu, children }: Props) {
   const tileRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -45,8 +46,13 @@ export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactio
     let frame = 0;
     let cur: { x: number; y: number; w: number; a: number } | null = null;
 
+    let last = performance.now();
     const tick = () => {
       frame = requestAnimationFrame(tick);
+      // By elapsed time, so the card moves the same on 60 Hz and 144 Hz screens.
+      const now = performance.now();
+      const follow = 1 - (1 - SMOOTHING) ** ((now - last) / (1000 / 60));
+      last = now;
       const tile = tileRef.current;
       const card = cardRef.current;
       const vid = videoRef.current;
@@ -72,10 +78,10 @@ export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactio
       }
       cur = cur
         ? {
-            x: cur.x + (target.x - cur.x) * SMOOTHING,
-            y: cur.y + (target.y - cur.y) * SMOOTHING,
-            w: cur.w + (target.w - cur.w) * SMOOTHING,
-            a: cur.a + (target.a - cur.a) * SMOOTHING,
+            x: cur.x + (target.x - cur.x) * follow,
+            y: cur.y + (target.y - cur.y) * follow,
+            w: cur.w + (target.w - cur.w) * follow,
+            a: cur.a + (target.a - cur.a) * follow,
           }
         : target;
       const w = Math.max(48, cur.w);
@@ -156,6 +162,7 @@ export function Tile({ player, isSelf, video, overlay, isTurn, speaking, reactio
       {player.solved === 'gave-up' && <div className="stamp stamp--muted">Gave up</div>}
       {!player.connected && <div className="tile__away">Reconnecting…</div>}
       {faceLost && <div className="tile__hint">Can't see your face — card is pinned to the top</div>}
+      {menu}
       {children && <div className="tile__actions">{children}</div>}
     </div>
   );

@@ -132,6 +132,18 @@ export const SpeakerIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const SpeakerOffIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16.5 9.5l5 5M21.5 9.5l-5 5" />
+  </Svg>
+);
+
+export const MoreIcon = (p: IconProps) => (
+  <Svg {...p} strokeWidth={3.4}>
+    <path d="M5 12h.01M12 12h.01M19 12h.01" />
+  </Svg>
+);
+
 export const FlagIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5 21V4M5 4h11l-2 4 2 4H5" />

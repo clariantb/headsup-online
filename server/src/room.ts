@@ -8,6 +8,7 @@ import {
   MIN_PLAYERS,
   ANSWERS,
   QUESTION_GAP_MS,
+  kickVotesNeeded,
   type Answer,
   type Card,
   type ClientMessage,
@@ -28,6 +29,7 @@ const LOBBY_DROP_MS = 60_000;
 // Longer grace mid-round, so a flaky connection doesn't cost someone their card.
 const ROUND_DROP_MS = 120_000;
 const REACTION_COOLDOWN_MS = 400;
+const VOTED_OUT = 'The other players voted you out of this room.';
 
 interface Player {
   id: string;
@@ -43,6 +45,10 @@ interface Player {
   solvedAt: number | null;
   asked: number;
   gotItVotes: Set<string>;
+  guess: string | null;
+  nopeVotes: Set<string>;
+  wrongGuesses: string[];
+  kickVotes: Set<string>;
   dropTimer: NodeJS.Timeout | null;
   lastReactionAt: number;
 }
@@ -72,7 +78,13 @@ export class Room {
   private phaseTimer: NodeJS.Timeout | null = null;
   private hostTimer: NodeJS.Timeout | null = null;
 
-  constructor(code: string, private onEmpty: (room: Room) => void) {
+  private votedOut = new Set<string>(); // seat tokens of players the table voted out
+
+  constructor(
+    code: string,
+    private onEmpty: (room: Room) => void,
+    private onExpelled: (room: Room, playerId: string) => void = () => {},
+  ) {
     this.code = code;
   }
 
@@ -80,13 +92,19 @@ export class Room {
     return [...this.players.values()].filter((p) => p.socket).length;
   }
 
-  /** Returns the player for this socket, or an error message. */
+  /** Whether the table voted this seat out; they can't come back to this room with it. */
+  wasVotedOut(token: string) {
+    return this.votedOut.has(token);
+  }
+
   /** Whether a reconnect token still has a seat here (it's gone once the player was dropped). */
   hasSeat(token: string) {
     return [...this.players.values()].some((p) => p.token === token);
   }
 
+  /** Returns the player for this socket, or an error message. */
   join(socket: WebSocket, name: string, token?: string): Player | string {
+    if (token && this.wasVotedOut(token)) return VOTED_OUT;
     const existing = token ? [...this.players.values()].find((p) => p.token === token) : undefined;
     if (existing) {
       existing.socket?.close(4000, 'Replaced by a new connection');
@@ -118,6 +136,10 @@ export class Room {
       solvedAt: null,
       asked: 0,
       gotItVotes: new Set(),
+      guess: null,
+      nopeVotes: new Set(),
+      wrongGuesses: [],
+      kickVotes: new Set(),
       dropTimer: null,
       lastReactionAt: 0,
     };
@@ -142,7 +164,7 @@ export class Room {
     if (this.phase === 'play' && this.turnPlayerId() === player.id) this.advanceTurn();
 
     if (this.connectedCount === 0) this.onEmpty(this);
-    else this.broadcast();
+    else if (!this.countKickVotes()) this.broadcast(); // fewer players may mean fewer votes needed
   }
 
   handle(player: Player, msg: ClientMessage) {
@@ -218,8 +240,29 @@ export class Room {
       case 'got-it': {
         const target = this.players.get(msg.playerId);
         if (this.phase !== 'play' || !target || !target.inRound || target.solved !== 'no' || target.id === player.id) return;
+        target.nopeVotes.delete(player.id);
         toggle(target.gotItVotes, player.id);
         if (target.gotItVotes.size >= this.votesNeeded(target.id)) this.markSolved(target, 'guessed');
+        break;
+      }
+      case 'guess': {
+        if (this.phase !== 'play' || !player.inRound || player.solved !== 'no' || typeof msg.text !== 'string') return;
+        const text = msg.text.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL_LENGTH);
+        if (text === (player.guess ?? '')) return;
+        this.clearGuess(player); // votes were about the earlier guess
+        player.guess = text || null;
+        break;
+      }
+      case 'nope': {
+        const target = this.players.get(msg.playerId);
+        if (this.phase !== 'play' || !target?.guess || target.id === player.id) return;
+        target.gotItVotes.delete(player.id);
+        toggle(target.nopeVotes, player.id);
+        if (target.nopeVotes.size >= this.votesNeeded(target.id)) {
+          target.wrongGuesses.push(target.guess);
+          this.send(target, { type: 'error', message: `Not ${target.guess}. Keep asking!` });
+          this.clearGuess(target);
+        }
         break;
       }
       case 'give-up': {
@@ -251,10 +294,15 @@ export class Room {
         if (!isHost || msg.playerId === player.id) return;
         const target = this.players.get(msg.playerId);
         if (!target) return;
-        this.send(target, { type: 'error', message: 'The host removed you from the room.', fatal: true });
-        target.socket?.close(4001, 'Kicked');
-        this.remove(target.id);
+        this.expel(target, 'The host removed you from the room.');
         return;
+      }
+      case 'kick-vote': {
+        const target = this.players.get(msg.playerId);
+        if (!target || target.id === player.id || this.kickVotesNeeded(target) === null) return;
+        toggle(target.kickVotes, player.id);
+        if (this.countKickVotes()) return; // voted out: everyone has been told already
+        break;
       }
       default:
         return;
@@ -357,7 +405,7 @@ export class Room {
   private markSolved(player: Player, how: 'guessed' | 'gave-up') {
     player.solved = how;
     player.solvedAt = Date.now();
-    player.gotItVotes.clear();
+    this.clearGuess(player);
     if (how === 'guessed') {
       player.solvedRank = ++this.solvedCount;
       // First to guess gets the most points; giving up scores nothing.
@@ -374,6 +422,7 @@ export class Room {
   private endRound() {
     this.clearPhaseTimer();
     this.phase = 'results';
+    for (const p of this.players.values()) this.clearGuess(p);
     this.playEndedAt = this.playStartedAt ? Date.now() : null;
     this.turnEndsAt = null;
     this.skipVotes.clear();
@@ -398,14 +447,55 @@ export class Room {
     return Math.max(1, Math.ceil(others / 2));
   }
 
+  private kickVotesNeeded(target: Player) {
+    return kickVotesNeeded([...this.players.values()].map((p) => ({ id: p.id, connected: !!p.socket })), target.id);
+  }
+
+  /** Votes from players who are here; someone who dropped off doesn't count until they're back. */
+  private activeKickVotes(target: Player) {
+    return [...target.kickVotes].filter((id) => this.players.get(id)?.socket);
+  }
+
+  /** Puts out the first player with enough votes against them. Returns whether anyone went. */
+  private countKickVotes(): boolean {
+    for (const target of this.players.values()) {
+      const needed = this.kickVotesNeeded(target);
+      if (needed === null || this.activeKickVotes(target).length < needed) continue;
+      this.votedOut.add(target.token);
+      for (const p of this.players.values()) {
+        if (p !== target) this.send(p, { type: 'error', message: `${target.name} was voted out.` });
+      }
+      this.expel(target, VOTED_OUT);
+      return true;
+    }
+    return false;
+  }
+
+  private expel(target: Player, message: string) {
+    this.send(target, { type: 'error', message, fatal: true });
+    const socket = target.socket;
+    target.socket = null; // so the close below isn't treated as a dropped connection
+    socket?.close(4001, 'Kicked');
+    this.onExpelled(this, target.id);
+    this.remove(target.id);
+  }
+
+  private clearGuess(p: Player) {
+    p.guess = null;
+    p.gotItVotes.clear();
+    p.nopeVotes.clear();
+  }
+
   private resetRoundState(p: Player) {
+    p.kickVotes.clear();
     p.inRound = false;
     p.assignedFor = null;
     p.solved = 'no';
     p.solvedRank = null;
     p.solvedAt = null;
     p.asked = 0;
-    p.gotItVotes.clear();
+    p.wrongGuesses = [];
+    this.clearGuess(p);
   }
 
   private handOffHost() {
@@ -426,7 +516,15 @@ export class Room {
     this.players.delete(id);
     this.order = this.order.filter((x) => x !== id);
     this.cards.delete(id);
-    for (const q of this.players.values()) q.gotItVotes.delete(id);
+    for (const q of this.players.values()) {
+      q.gotItVotes.delete(id);
+      q.nopeVotes.delete(id);
+      q.kickVotes.delete(id);
+    }
+    if (this.hostId === id && this.hostTimer) {
+      clearTimeout(this.hostTimer);
+      this.hostTimer = null;
+    }
     this.skipVotes.delete(id);
     this.answers.delete(id);
     // Keep turnIndex pointing at the same player after the array shifted.
@@ -449,6 +547,7 @@ export class Room {
     // end the round, or give the turn to someone again.
     if (this.phase === 'play' && this.turnPlayerId() === null) this.advanceTurn();
     if (this.players.size === 0) return this.onEmpty(this);
+    if (this.countKickVotes()) return;
     this.broadcast();
     this.broadcastCards();
   }
@@ -494,6 +593,10 @@ export class Room {
           solvedAt: p.solvedAt,
           asked: p.asked,
           gotItVotes: [...p.gotItVotes],
+          guess: p.guess,
+          nopeVotes: [...p.nopeVotes],
+          wrongGuesses: p.wrongGuesses,
+          kickVotes: this.activeKickVotes(p),
           hint: this.phase === 'play' || this.phase === 'results' ? this.cards.get(p.id)?.hint || null : null,
         };
         return pv;

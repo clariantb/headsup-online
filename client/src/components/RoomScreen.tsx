@@ -3,11 +3,13 @@ import { useGame } from '../useGame.ts';
 import { useMedia, type MediaPrefs } from '../useMedia.ts';
 import { sfx } from '../sfx.ts';
 import { confetti, confettiAt } from '../confetti.ts';
+import { PlayerMenu } from './PlayerMenu.tsx';
 import { Tile, type Overlay } from './Tile.tsx';
 import { DevicePicker } from './DevicePicker.tsx';
 import { Brand } from './Home.tsx';
 import { CamIcon, CamOffIcon, CheckIcon, ExitIcon, GearIcon, MicIcon, MicOffIcon, SpeakerIcon } from './Icons.tsx';
 import { AssignPanel, LobbyPanel, PlayPanel, ResultsPanel } from './Panels.tsx';
+import { GuessDialog, GuessStrips } from './Guesses.tsx';
 import { useFitGrid } from '../useFitGrid.ts';
 import { AnswerTally } from './AnswerTally.tsx';
 import { REACTIONS, type Phase, type PlayerView, type Reaction, type RoomView } from '../../../shared/protocol.ts';
@@ -16,11 +18,14 @@ const REACTION_KEYS: Record<string, Reaction> = { y: 'yes', n: 'no', s: 'maybe',
 
 export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name: string; prefs: MediaPrefs; onLeave(): void }) {
   const game = useGame(code, name);
-  const media = useMedia(game.playerId, game.livekit, prefs);
+  // Once you're out of the room (kicked, or it's open in another tab), hang up the video too.
+  const inRoom = !game.fatalError;
+  const media = useMedia(inRoom ? game.playerId : null, inRoom ? game.livekit : null, prefs);
   const { room, playerId, cards, send } = game;
   const me = room?.players.find((p) => p.id === playerId);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [muted, setMuted] = useState(sfx.isMuted());
+  const [guessing, setGuessing] = useState(false);
   const gridRef = useRef<HTMLElement>(null);
   // 0 until the grid is actually on screen, so the fit runs again once it mounts.
   useFitGrid(gridRef, room && me ? room.players.length : 0);
@@ -60,7 +65,7 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
         </header>
         <main className="screen__body">
           <div className="sheet" style={{ maxWidth: 420 }}>
-            <h2>Can't join this room</h2>
+            <h2>{game.playerId ? "You're out of this room" : "Can't join this room"}</h2>
             <p className="muted">{game.fatalError}</p>
             <button className="btn btn--primary" onClick={onLeave} style={{ marginTop: '1rem' }}>
               Back to the start
@@ -83,6 +88,8 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
     );
   }
 
+  const canGuess = room.phase === 'play' && me.inRound && me.solved === 'no' && !me.guess;
+  const openGuess = () => setGuessing(true);
   const panelProps = { room, me, cards, send, showToast: game.showToast, serverOffset: game.serverOffset };
   const showCards = room.phase === 'play' || room.phase === 'results';
 
@@ -182,11 +189,33 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
                 speaking={media.speaking.has(p.id)}
                 reactions={game.reactions.filter((r) => r.playerId === p.id)}
                 tally={room.phase === 'play' && room.turnPlayerId === p.id ? <AnswerTally room={room} serverOffset={game.serverOffset} /> : null}
+                menu={
+                  p.id !== me.id && (
+                    <PlayerMenu
+                      room={room}
+                      me={me}
+                      player={p}
+                      volume={media.mode === 'livekit' ? media.volumeOf(p.id) : null}
+                      onVolume={(v) => media.setVolume(p.id, v)}
+                      onKickVote={() => send({ type: 'kick-vote', playerId: p.id })}
+                    />
+                  )
+                }
               >
-                {tileActions(room, me, p, send)}
+                {p.id === me.id ? (
+                  canGuess && (
+                    <button className="btn btn--sm btn--guess" onClick={openGuess}>
+                      Guess
+                    </button>
+                  )
+                ) : (
+                  tileActions(room, me, p, send)
+                )}
               </Tile>
             ))}
           </section>
+
+          {room.phase === 'play' && <GuessStrips room={room} me={me} send={send} />}
 
           {canReact && (
             <div className="reactbar" role="toolbar" aria-label="Quick answers">
@@ -213,12 +242,16 @@ export function RoomScreen({ code, name, prefs, onLeave }: { code: string; name:
               <Steps phase={room.phase} />
               {room.phase === 'lobby' && <LobbyPanel {...panelProps} />}
               {room.phase === 'assign' && <AssignPanel {...panelProps} />}
-              {room.phase === 'play' && <PlayPanel {...panelProps} />}
+              {room.phase === 'play' && <PlayPanel {...panelProps} onGuess={canGuess ? openGuess : undefined} />}
               {room.phase === 'results' && <ResultsPanel {...panelProps} />}
             </div>
           </div>
         </aside>
       </main>
+
+      {guessing && canGuess && (
+        <GuessDialog wrong={me.wrongGuesses} onGuess={(text) => send({ type: 'guess', text })} onClose={() => setGuessing(false)} />
+      )}
 
       {game.toast && (
         <div className="toast" role="status">
@@ -270,6 +303,7 @@ function useGameEffects(room: RoomView | null, playerId: string | null) {
 
     for (const p of room.players) {
       const was = before.players.find((q) => q.id === p.id);
+      if (was && p.guess && p.guess !== was.guess) sfx.guess();
       if (!was || was.solved === p.solved) continue;
       if (p.solved === 'guessed') {
         sfx.solved();
@@ -290,7 +324,8 @@ function useGameEffects(room: RoomView | null, playerId: string | null) {
 }
 
 function tileActions(room: RoomView, me: PlayerView, p: PlayerView, send: ReturnType<typeof useGame>['send']) {
-  if (room.phase !== 'play' || p.id === me.id || !p.inRound || p.solved !== 'no') return null;
+  // A typed guess has its own Got it / Nope above the answer buttons.
+  if (room.phase !== 'play' || p.id === me.id || !p.inRound || p.solved !== 'no' || p.guess) return null;
   const others = room.players.filter((q) => q.connected && q.id !== p.id).length;
   const needed = Math.max(1, Math.ceil(others / 2));
   const voted = p.gotItVotes.includes(me.id);

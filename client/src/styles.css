@@ -1246,6 +1246,79 @@ textarea {
   gap: 0.35rem;
 }
 
+/* corner button on other players' tiles, and the menu it opens */
+.tile__menu {
+  position: absolute;
+  left: 0.6rem;
+  top: 0.6rem;
+  z-index: 6; /* above the "Reconnecting" cover: people who left can still be voted out */
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+}
+.tile__menu-btn {
+  width: 32px;
+  height: 32px;
+}
+.tile__kick {
+  padding: 0.1rem 0.45rem;
+  background: var(--red);
+  color: var(--print);
+  border: 2px solid var(--print-ink);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+.player-menu {
+  position: fixed;
+  z-index: 55;
+  width: 250px;
+  padding: 0.9rem;
+  display: grid;
+  gap: 0.7rem;
+  justify-items: start;
+}
+.player-menu__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-menu__volume {
+  width: 100%;
+  padding-bottom: 0.8rem;
+  border-bottom: 1.5px dashed var(--edge-soft);
+}
+.player-menu__volume label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.player-menu__volume em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--fg-2);
+}
+.player-menu__volume output {
+  font-family: var(--font-mono);
+}
+.player-menu__volume input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0.5rem 0 0.7rem;
+  padding: 0;
+  accent-color: var(--red);
+}
+.player-menu__note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--fg-2);
+}
+
 /* rubber stamps (solved / gave up / reactions) */
 .stamp {
   position: absolute;
@@ -1586,6 +1659,75 @@ textarea {
 }
 .reactbar__btn--laugh {
   background: var(--pink);
+}
+
+/* a typed guess, held up for the table to judge */
+.guesses {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+}
+.guess {
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.8rem;
+  padding: 0.55rem 0.8rem;
+  background: var(--player-color);
+  color: var(--print-ink);
+  border: 2.5px solid var(--print-ink);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+}
+.guess__who {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.guess__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.guess__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.guess__wait {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+.btn--guess {
+  background: var(--yellow);
+}
+.guess-open {
+  margin-top: 0.8rem;
+}
+.guess-dialog {
+  width: min(400px, calc(100vw - 1.7rem));
+  margin: auto;
+}
+.guess-dialog::backdrop {
+  background: rgba(11, 10, 7, 0.6);
+}
+.guess-dialog input {
+  width: 100%;
+  margin: 0.8rem 0;
+}
+.guess-dialog__wrong {
+  margin: 0 0 0.8rem;
+  font-size: 0.85rem;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.guess-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 /* ---------- panels ---------- */
@@ -2072,6 +2214,50 @@ textarea {
   }
   .brand__word {
     display: none;
+  }
+  /* "Got it" and "Asking" take the top of a small tile, so the menu goes down the left edge */
+  .tile__menu {
+    left: 0.2rem;
+    top: 2.6rem;
+  }
+  .tile .tile__menu-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .tile__kick {
+    font-size: 0.62rem;
+    padding: 0.05rem 0.3rem;
+  }
+  /* one compact row per guess, so the videos keep their size */
+  .guesses {
+    gap: 0.35rem;
+    justify-items: stretch;
+  }
+  .guess {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border-width: 2px;
+  }
+  .guess__who {
+    font-size: 0.68rem;
+    line-height: 1.2;
+  }
+  .guess__text {
+    grid-row: 2;
+    font-size: 1rem;
+  }
+  .guess__actions {
+    grid-area: 1 / 2 / 3 / 3;
+    gap: 0.35rem;
+  }
+  .guess__actions .btn {
+    font-size: 0.78rem;
+    padding: 0.45em 0.6em;
+  }
+  .screen--room .ticket span {
+    display: none; /* the code alone fits beside four buttons */
   }
   .icon-btn {
     width: 38px;

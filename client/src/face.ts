@@ -1,33 +1,83 @@
-import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import type { ForeheadPose } from '../../shared/protocol.ts';
+import { createLandmarker, pickPoints, type FacePoints, type Landmark, type WorkerReply } from './faceModel.ts';
 
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm';
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-const DETECT_INTERVAL_MS = 66; // ~15 fps is plenty for a card on a forehead
+interface Detector {
+  detect(video: HTMLVideoElement): Promise<{ points: FacePoints | null; cost: number }>;
+  /** How long to leave between runs, given what a run costs (ms). */
+  interval(cost: number): number;
+}
 
-// FaceMesh landmark indices
-const FOREHEAD_TOP = 10;
-const BETWEEN_BROWS = 9;
-const CHEEK_LEFT = 234;
-const CHEEK_RIGHT = 454;
-
-let landmarkerPromise: Promise<FaceLandmarker> | null = null;
-
-function loadLandmarker() {
-  landmarkerPromise ??= (async () => {
-    // Loaded on demand: MediaPipe is the biggest dependency and only needed once a camera is on.
-    const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
-    const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
-    const create = (delegate: 'GPU' | 'CPU') =>
-      FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: MODEL_URL, delegate },
-        runningMode: 'VIDEO',
-        numFaces: 1,
+/**
+ * Tracking in a background thread. Follows the camera (24 fps) when the device can afford it: the
+ * thread rests at least 40% of the time, and slow devices drop to 10 fps.
+ */
+function workerDetector(): Promise<Detector> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./face.worker.ts', import.meta.url), { type: 'module' });
+    const waiting = new Map<number, { resolve(r: { points: FacePoints | null; cost: number }): void; reject(e: Error): void }>();
+    let nextId = 0;
+    const fail = (message: string) => {
+      worker.terminate();
+      const err = new Error(message);
+      reject(err);
+      for (const w of waiting.values()) w.reject(err);
+      waiting.clear();
+    };
+    worker.onerror = (e) => fail(e.message || 'Face tracking worker failed');
+    worker.onmessage = (e: MessageEvent<WorkerReply>) => {
+      const msg = e.data;
+      if (msg.type === 'failed') return fail(msg.message);
+      if (msg.type === 'result') {
+        waiting.get(msg.id)?.resolve(msg);
+        waiting.delete(msg.id);
+        return;
+      }
+      resolve({
+        async detect(video) {
+          const frame = await createImageBitmap(video);
+          const id = nextId++;
+          return new Promise((res, rej) => {
+            waiting.set(id, { resolve: res, reject: rej });
+            worker.postMessage({ id, frame }, [frame]);
+          });
+        },
+        interval: (cost) => Math.min(100, Math.max(33, cost / 0.6)),
       });
-    return create('GPU').catch(() => create('CPU'));
-  })();
-  return landmarkerPromise;
+    };
+  });
+}
+
+/** For browsers that can't run the model in a worker. Each run blocks the page, so it stays at 15 fps. */
+async function pageDetector(): Promise<Detector> {
+  const landmarker = await createLandmarker(false);
+  return {
+    async detect(video) {
+      const start = performance.now();
+      const result = landmarker.detectForVideo(video, start);
+      return { points: pickPoints(result.faceLandmarks[0]), cost: performance.now() - start };
+    },
+    interval: () => 66,
+  };
+}
+
+let detectorPromise: Promise<Detector> | null = null;
+let workerFailed = false;
+
+function loadDetector() {
+  detectorPromise ??= (workerFailed ? pageDetector() : workerDetector()).catch((err) => {
+    if (workerFailed) throw err;
+    return fallBack(err);
+  });
+  return detectorPromise;
+}
+
+function fallBack(err: unknown): Promise<Detector> {
+  if (!workerFailed) {
+    console.warn('Background face tracking unavailable, using the page instead', err);
+    workerFailed = true;
+    detectorPromise = pageDetector();
+  }
+  return detectorPromise!;
 }
 
 /**
@@ -37,7 +87,11 @@ function loadLandmarker() {
 export class FaceTracker {
   private video = document.createElement('video');
   private stopped = false;
+  private busy = false;
   private lastRun = 0;
+  private lastFrameTime = -1;
+  private cost = 25; // ms per run, averaged
+  private runs = 0;
   private frameHandle = 0;
 
   constructor(track: MediaStreamTrack, private onPose: (pose: ForeheadPose | null) => void) {
@@ -50,16 +104,35 @@ export class FaceTracker {
   private async start() {
     try {
       await this.video.play();
-      const landmarker = await loadLandmarker();
-      if (this.stopped) return;
+      let detector = await loadDetector();
+      const run = async () => {
+        this.busy = true;
+        try {
+          const { points, cost } = await detector.detect(this.video);
+          if (this.stopped) return;
+          // The first runs include one-off setup and say nothing about the steady cost.
+          if (++this.runs > 3) this.cost += (cost - this.cost) * 0.1;
+          this.onPose(poseFromPoints(points, this.video.videoWidth, this.video.videoHeight));
+        } catch (err) {
+          if (!this.stopped) detector = await fallBack(err);
+        } finally {
+          this.busy = false;
+        }
+      };
       const loop = () => {
         if (this.stopped) return;
         this.frameHandle = requestAnimationFrame(loop);
         const now = performance.now();
-        if (now - this.lastRun < DETECT_INTERVAL_MS || this.video.readyState < 2) return;
+        // 4 ms of slack: screen refreshes don't land exactly on the interval.
+        if (this.busy || now - this.lastRun < detector.interval(this.cost) - 4 || this.video.readyState < 2) return;
+        if (this.video.currentTime === this.lastFrameTime) return; // the camera has nothing new yet
+        this.lastFrameTime = this.video.currentTime;
         this.lastRun = now;
-        const result = landmarker.detectForVideo(this.video, now);
-        this.onPose(poseFromLandmarks(result.faceLandmarks[0], this.video.videoWidth, this.video.videoHeight));
+        run().catch((err) => {
+          console.warn('Face tracking unavailable', err);
+          this.stop();
+          this.onPose(null);
+        });
       };
       loop();
     } catch (err) {
@@ -75,16 +148,14 @@ export class FaceTracker {
   }
 }
 
-type Landmark = { x: number; y: number };
-
-function poseFromLandmarks(lm: Landmark[] | undefined, vw: number, vh: number): ForeheadPose | null {
-  if (!lm || !vw || !vh) return null;
+function poseFromPoints(points: FacePoints | null, vw: number, vh: number): ForeheadPose | null {
+  if (!points || !vw || !vh) return null;
   // Work in pixels so the aspect ratio doesn't skew angles and distances.
-  const px = (i: number) => ({ x: lm[i].x * vw, y: lm[i].y * vh });
-  const top = px(FOREHEAD_TOP);
-  const brow = px(BETWEEN_BROWS);
-  const a = px(CHEEK_LEFT);
-  const b = px(CHEEK_RIGHT);
+  const px = (p: Landmark) => ({ x: p.x * vw, y: p.y * vh });
+  const top = px(points.top);
+  const brow = px(points.brow);
+  const a = px(points.cheekA);
+  const b = px(points.cheekB);
   const [left, right] = a.x < b.x ? [a, b] : [b, a];
 
   const faceWidth = Math.hypot(right.x - left.x, right.y - left.y);
