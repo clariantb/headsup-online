@@ -22,7 +22,7 @@ const EMPTY_ROOM_TTL_MS = 5 * 60_000;
 const MAX_ROOMS = 2000;
 const JOIN_TIMEOUT_MS = 10_000; // the game joins as soon as it connects
 const PING_MS = 30_000;
-const VIDEO_SWEEP_MS = 10_000;
+const VIDEO_SWEEP_MS = 1000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
 
 const rooms = new Map<string, Room>();
@@ -45,21 +45,26 @@ function onRoomEmpty(room: Room) {
 /** Cut a removed player's camera and mic too, not just their seat in the game. */
 function onExpelled(room: Room, playerId: string) {
   livekitApi
-    ?.removeParticipant(room.videoRoom, playerId, { revokeTokenTs: BigInt(Math.ceil(Date.now() / 1000) + 1) })
+    ?.removeParticipant(room.videoRoom, playerId)
     .catch((err) => {
       console.warn('Could not remove player from video:', (err as Error).message); // e.g. they never connected video
     });
 }
 
-// A modified client could reconnect with the video pass it already has, so keep checking.
+// A modified client could reconnect with the video pass it already has, and a self-hosted LiveKit
+// can't cancel passes. So in rooms that removed someone, keep checking and cut them off again
+// before their camera and sound get going.
 if (livekitApi) {
+  const checking = new Set<Room>();
   setInterval(() => {
     for (const room of rooms.values()) {
-      if (!room.expelledIds.size) continue;
+      if (!room.expelledIds.size || checking.has(room)) continue;
+      checking.add(room);
       livekitApi
         .listParticipants(room.videoRoom)
         .then((list) => list.forEach((p) => room.expelledIds.has(p.identity) && onExpelled(room, p.identity)))
-        .catch(() => {}); // nobody has video on
+        .catch(() => {}) // nobody has video on
+        .finally(() => checking.delete(room));
     }
   }, VIDEO_SWEEP_MS).unref();
 }
