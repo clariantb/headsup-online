@@ -1,13 +1,14 @@
+import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import express from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { Room, type Player } from './room.ts';
-import { allow, blocked, clientIp, createLimiter, joinLimiter, missLimiter } from './limits.ts';
-import type { ClientMessage, ServerMessage } from '../../shared/protocol.ts';
+import { allow, blocked, clientIp, ConnectionCounter, createLimiter, joinLimiter, MessageBudget, missLimiter } from './limits.ts';
+import { CODE_LENGTH, MAX_IMAGE_BYTES, type ClientMessage, type ServerMessage } from '../../shared/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const LIVEKIT_URL = process.env.LIVEKIT_URL ?? '';
@@ -18,6 +19,10 @@ const livekitEnabled = !!(LIVEKIT_URL && LIVEKIT_API_KEY && LIVEKIT_API_SECRET);
 const LIVEKIT_API_URL = process.env.LIVEKIT_API_URL || LIVEKIT_URL;
 const livekitApi = livekitEnabled ? new RoomServiceClient(LIVEKIT_API_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET) : null;
 const EMPTY_ROOM_TTL_MS = 5 * 60_000;
+const MAX_ROOMS = 2000;
+const JOIN_TIMEOUT_MS = 10_000; // the game joins as soon as it connects
+const PING_MS = 30_000;
+const VIDEO_SWEEP_MS = 10_000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
 
 const rooms = new Map<string, Room>();
@@ -32,40 +37,76 @@ function onRoomEmpty(room: Room) {
       if (!room.isEmpty()) return;
       room.dispose(); // drops every card and image from memory
       rooms.delete(room.code);
+      livekitApi?.deleteRoom(room.videoRoom).catch(() => {}); // usually gone already
     }, EMPTY_ROOM_TTL_MS),
   );
 }
 
-const livekitRoom = (room: Room) => `headsup-${room.code}`;
-
 /** Cut a removed player's camera and mic too, not just their seat in the game. */
 function onExpelled(room: Room, playerId: string) {
-  livekitApi?.removeParticipant(livekitRoom(room), playerId).catch((err) => {
-    console.warn('Could not remove player from video:', (err as Error).message); // e.g. they never connected video
-  });
+  livekitApi
+    ?.removeParticipant(room.videoRoom, playerId, { revokeTokenTs: BigInt(Math.ceil(Date.now() / 1000) + 1) })
+    .catch((err) => {
+      console.warn('Could not remove player from video:', (err as Error).message); // e.g. they never connected video
+    });
+}
+
+// A modified client could reconnect with the video pass it already has, so keep checking.
+if (livekitApi) {
+  setInterval(() => {
+    for (const room of rooms.values()) {
+      if (!room.expelledIds.size) continue;
+      livekitApi
+        .listParticipants(room.videoRoom)
+        .then((list) => list.forEach((p) => room.expelledIds.has(p.identity) && onExpelled(room, p.identity)))
+        .catch(() => {}); // nobody has video on
+    }
+  }, VIDEO_SWEEP_MS).unref();
 }
 
 function newCode() {
   for (;;) {
-    const code = Array.from({ length: 4 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
+    const code = Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
     if (!rooms.has(code)) return code;
   }
 }
 
 async function livekitToken(room: Room, player: Player) {
   if (!livekitEnabled) return null;
-  const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity: player.id, name: player.name, ttl: '6h' });
-  at.addGrant({ roomJoin: true, room: livekitRoom(room), canPublish: true, canSubscribe: true, canPublishData: true });
+  // Only needed to connect: LiveKit renews the pass itself for people who are in the call.
+  const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity: player.id, name: player.name, ttl: '10m' });
+  at.addGrant({
+    roomJoin: true,
+    room: room.videoRoom,
+    canPublish: true,
+    canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
+    canSubscribe: true,
+    canPublishData: true,
+  });
   return { url: LIVEKIT_URL, token: await at.toJwt() };
 }
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set({
+    // Nobody else's page may show the game inside itself: it asks for the camera.
+    'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+    'Strict-Transport-Security': 'max-age=31536000',
+  });
+  next();
+});
 app.use(express.json());
 
 const TOO_MANY = 'Too many tries from your network. Wait a few minutes and try again.';
 
 app.post('/api/rooms', (req, res) => {
   if (!allow(createLimiter, clientIp(req))) return void res.status(429).json({ error: TOO_MANY });
+  if (rooms.size >= MAX_ROOMS) return void res.status(503).json({ error: 'Every table is taken right now. Try again in a few minutes.' });
   const code = newCode();
   const room = new Room(code, onRoomEmpty, onExpelled);
   rooms.set(code, room);
@@ -98,19 +139,38 @@ if (existsSync(clientDist)) {
 }
 
 const server = createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_IMAGE_BYTES + 10_000 });
+const connections = new ConnectionCounter(100);
+const alive = new WeakSet<WebSocket>();
+
+// Drops connections that died without saying so, e.g. a phone that lost signal.
+setInterval(() => {
+  for (const socket of wss.clients) {
+    if (!alive.has(socket)) socket.terminate();
+    alive.delete(socket);
+    if (socket.readyState === 1) socket.ping();
+  }
+}, PING_MS).unref();
 
 wss.on('connection', (socket: WebSocket, req) => {
+  // Without a listener, a broken or oversized message would crash the whole server.
+  // ws closes the connection by itself afterwards.
+  socket.on('error', () => {});
   const ip = clientIp(req);
+  if (!connections.add(ip)) return socket.close(4002, 'Too many connections');
+  alive.add(socket);
+  socket.on('pong', () => alive.add(socket));
+  const joinTimer = setTimeout(() => socket.close(4003, 'Did not join a room'), JOIN_TIMEOUT_MS);
+  const budget = new MessageBudget();
   let room: Room | null = null;
   let player: Player | null = null;
 
   const send = (msg: ServerMessage) => socket.readyState === 1 && socket.send(JSON.stringify(msg));
 
-  socket.on('message', async (raw) => {
+  const onMessage = async (raw: string) => {
     let msg: ClientMessage;
     try {
-      msg = JSON.parse(raw.toString());
+      msg = JSON.parse(raw);
     } catch {
       return;
     }
@@ -122,14 +182,15 @@ wss.on('connection', (socket: WebSocket, req) => {
         send({ type: 'error', message: TOO_MANY, fatal: true });
         return socket.close(4002, 'Rate limited');
       }
-      const code = String(msg.code ?? '').toUpperCase();
+      const code = typeof msg.code === 'string' ? msg.code.toUpperCase() : '';
       const target = rooms.get(code);
       if (!target) {
         allow(missLimiter, ip);
         return send({ type: 'error', message: 'That room does not exist (or it expired).', fatal: true });
       }
-      const result = target.join(socket, msg.name, msg.token);
+      const result = target.join(socket, msg.name, typeof msg.token === 'string' ? msg.token : undefined);
       if (typeof result === 'string') return send({ type: 'error', message: result, fatal: true });
+      clearTimeout(joinTimer);
       room = target;
       player = result;
       clearTimeout(emptyTimers.get(code));
@@ -139,16 +200,22 @@ wss.on('connection', (socket: WebSocket, req) => {
       return;
     }
 
-    if (room && player) {
-      try {
-        room.handle(player, msg);
-      } catch (err) {
-        console.error('Error handling message', msg.type, err);
-      }
+    if (room && player) room.handle(player, msg);
+  };
+
+  socket.on('message', (raw) => {
+    const data = raw as Buffer; // ws's default: always one Buffer
+    if (!budget.spend(data.length)) {
+      if (budget.dropped > 200) socket.close(4002, 'Too many messages');
+      return;
     }
+    // Whatever a message manages to break, it only costs that message.
+    onMessage(data.toString()).catch((err) => console.error('Error handling message', err));
   });
 
   socket.on('close', () => {
+    clearTimeout(joinTimer);
+    connections.remove(ip);
     if (room && player) room.leave(player, socket);
   });
 });

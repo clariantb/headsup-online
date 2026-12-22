@@ -2,6 +2,7 @@
 
 export type Phase = 'lobby' | 'assign' | 'play' | 'results';
 
+export const CODE_LENGTH = 6; // long enough that guessing codes never finds a stranger's room
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const MAX_IMAGE_BYTES = 400_000; // data URL length cap, after client-side resize
@@ -64,6 +65,7 @@ export interface PlayerView {
 export interface RoomView {
   code: string;
   phase: Phase;
+  locked: boolean; // nobody new can join; players with a seat can still come back
   hostId: string;
   settings: Settings;
   players: PlayerView[]; // in turn order once a round starts
@@ -97,6 +99,7 @@ export interface Card {
 export type ClientMessage =
   | { type: 'join'; code: string; name: string; token?: string }
   | { type: 'settings'; settings: Partial<Settings> }
+  | { type: 'lock'; locked: boolean } // host only
   | { type: 'start' }
   | { type: 'submit-card'; label: string; image: string | null; hint?: string }
   | { type: 'react'; reaction: Reaction }

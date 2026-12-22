@@ -29,6 +29,9 @@ const LOBBY_DROP_MS = 60_000;
 // Longer grace mid-round, so a flaky connection doesn't cost someone their card.
 const ROUND_DROP_MS = 120_000;
 const REACTION_COOLDOWN_MS = 400;
+const MAX_WRONG_GUESSES = 20;
+// Someone who stops reading while cards keep coming would otherwise pile them up in memory.
+const MAX_BACKLOG_BYTES = 10_000_000;
 const VOTED_OUT = 'The other players voted you out of this room.';
 
 interface Player {
@@ -55,9 +58,13 @@ interface Player {
 
 export class Room {
   readonly code: string;
+  // The video room's own name. Codes get reused, so an old video pass must not open a later game.
+  readonly videoRoom = `headsup-${randomUUID()}`;
+  readonly expelledIds = new Set<string>(); // kept out of the video call for as long as the room lives
   private players = new Map<string, Player>();
   private order: string[] = []; // join order in the lobby, turn order during a round
   private phase: Phase = 'lobby';
+  private locked = false;
   private hostId = '';
   private settings: Settings = { assignSeconds: 90, turnSeconds: 0, theme: '' };
   private theme: string | null = null;
@@ -120,6 +127,7 @@ export class Room {
       if (this.phase === 'play' && this.turnPlayerId() === null) this.advanceTurn();
       return existing;
     }
+    if (this.locked) return 'This room is locked. Ask the host to unlock it.';
     if (this.players.size >= MAX_PLAYERS) return `Room is full (max ${MAX_PLAYERS} players).`;
     const used = new Set([...this.players.values()].map((p) => p.color));
     const player: Player = {
@@ -178,6 +186,11 @@ export class Room {
         if (s.theme !== undefined && (s.theme === '' || s.theme === 'random' || isTheme(s.theme))) this.settings.theme = s.theme;
         break;
       }
+      case 'lock': {
+        if (!isHost || typeof msg.locked !== 'boolean') return;
+        this.locked = msg.locked;
+        break;
+      }
       case 'start': {
         if (!isHost || this.phase === 'assign' || this.phase === 'play') return;
         const ready = this.order.filter((id) => this.players.get(id)!.socket);
@@ -204,7 +217,7 @@ export class Room {
         if (!Object.hasOwn(REACTIONS, msg.reaction) || now - player.lastReactionAt < REACTION_COOLDOWN_MS) return;
         player.lastReactionAt = now;
         const data = JSON.stringify({ type: 'reaction', playerId: player.id, reaction: msg.reaction } satisfies ServerMessage);
-        for (const p of this.players.values()) if (p.socket?.readyState === 1) p.socket.send(data);
+        for (const p of this.players.values()) this.push(p, data);
 
         // Answers to the asker also go into the tally; anything else changes nothing in the room state.
         const turnId = this.turnPlayerId();
@@ -259,7 +272,7 @@ export class Room {
         target.gotItVotes.delete(player.id);
         toggle(target.nopeVotes, player.id);
         if (target.nopeVotes.size >= this.votesNeeded(target.id)) {
-          target.wrongGuesses.push(target.guess);
+          target.wrongGuesses = [...target.wrongGuesses, target.guess].slice(-MAX_WRONG_GUESSES);
           this.send(target, { type: 'error', message: `Not ${target.guess}. Keep asking!` });
           this.clearGuess(target);
         }
@@ -476,6 +489,7 @@ export class Room {
     const socket = target.socket;
     target.socket = null; // so the close below isn't treated as a dropped connection
     socket?.close(4001, 'Kicked');
+    this.expelledIds.add(target.id);
     this.onExpelled(this, target.id);
     this.remove(target.id);
   }
@@ -574,6 +588,7 @@ export class Room {
     return {
       code: this.code,
       phase: this.phase,
+      locked: this.locked,
       hostId: this.hostId,
       settings: this.settings,
       players: this.order.map((id) => {
@@ -648,11 +663,17 @@ export class Room {
   broadcast() {
     const msg: ServerMessage = { type: 'state', room: this.view(), serverNow: Date.now() };
     const data = JSON.stringify(msg);
-    for (const p of this.players.values()) if (p.socket?.readyState === 1) p.socket.send(data);
+    for (const p of this.players.values()) this.push(p, data);
   }
 
   send(player: Player, msg: ServerMessage) {
-    if (player.socket?.readyState === 1) player.socket.send(JSON.stringify(msg));
+    this.push(player, JSON.stringify(msg));
+  }
+
+  private push({ socket }: Player, data: string) {
+    if (socket?.readyState !== 1) return;
+    if (socket.bufferedAmount > MAX_BACKLOG_BYTES) return socket.terminate();
+    socket.send(data);
   }
 }
 

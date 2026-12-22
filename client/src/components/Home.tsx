@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CODE_LENGTH } from '../../../shared/protocol.ts';
 import { ArrowIcon, Mark } from './Icons.tsx';
 
 const DEMO_CARDS = ['Capybara', 'Taylor Swift', 'Durian', 'Pikachu', 'Astronaut', 'Napoleon'];
@@ -113,7 +114,7 @@ export function Home({
 
   const join = async (raw: string) => {
     const c = raw.trim().toUpperCase();
-    if (!/^[A-Z]{4}$/.test(c)) return setError('Room codes are 4 letters.');
+    if (c.length !== CODE_LENGTH) return setError(`Room codes are ${CODE_LENGTH} letters.`);
     setBusy(true);
     setError(null);
     try {
@@ -173,8 +174,8 @@ export function Home({
                     <input
                       className="code-input"
                       value={joinCode}
-                      maxLength={4}
-                      placeholder="ABCD"
+                      maxLength={CODE_LENGTH}
+                      placeholder="ABCDEF"
                       aria-label="Room code"
                       onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
                       onKeyDown={(e) => {
@@ -184,7 +185,7 @@ export function Home({
                         }
                       }}
                     />
-                    <button type="button" className="btn" disabled={!nameOk || busy || joinCode.length !== 4} onClick={() => void join(joinCode)}>
+                    <button type="button" className="btn" disabled={!nameOk || busy || joinCode.length !== CODE_LENGTH} onClick={() => void join(joinCode)}>
                       Join
                     </button>
                   </div>
